@@ -1,6 +1,6 @@
-# pzmanager
+# PZL2
 
-Project Zomboid（僵尸毁灭工程）Windows 桌面启动器 + 模组管理器。基于 Tauri 2 + Rust + React 19 + TypeScript，负责 Steam 环境探测、启动链改写（内存上限 / ZombieBuddy agent 策略）、Lua 与 JAR 模组管理、Viewpoint 截图与光影包管理、创意工坊浏览与资源下载、开发者新闻翻译、游戏版本隔离（母文件 + 增量链），以及游戏内加载覆盖层（注入 DLL + Hook OpenGL）。
+PZL2（Plain Zomboid Launcher 2）—— Project Zomboid（僵尸毁灭工程）Windows 桌面启动器 + 模组管理器。基于 Tauri 2 + Rust + React 19 + TypeScript，负责 Steam 环境探测、启动链改写（内存上限 / ZombieBuddy agent 策略）、Lua 与 JAR 模组管理、Viewpoint 截图与光影包管理、创意工坊浏览与资源下载、开发者新闻翻译、游戏版本隔离（母文件 + 增量链），以及游戏内加载覆盖层（注入 DLL + Hook OpenGL）。
 
 ## 文档
 
@@ -59,7 +59,7 @@ node --test tests/            # 前端：源码/配置契约断言（Node ≥ 22
 
 - 客户端全部源码（本仓库，含 `overlay-core/` 与 `overlay-dll/`）适用 GPL-3.0-or-later：可以自由使用、修改、分发，但基于它的衍生作品必须以同一协议开源发布。
 - 服务端组件（Steam 中转、更新源、反馈查看器）仅在本机/自有服务器运行、不随本仓库分发，不在开源范围内。
-- PZManager 与 Project Zomboid 的开发/发行方无关；游戏本体、Steam 客户端与各第三方模组（含 ZombieBuddy、Viewpoint 等）仍受其各自协议约束。
+- PZL2 与 Project Zomboid 的开发/发行方无关；游戏本体、Steam 客户端与各第三方模组（含 ZombieBuddy、Viewpoint 等）仍受其各自协议约束。
 
 ## 环境要求
 

@@ -1,21 +1,27 @@
 use super::{
     adopt_jar_mod_state_from_roots, apply_file_transaction, apply_jar_mod_state_to_roots,
     apply_launch_loader_at_paths,
-    auto_join_program_args, auto_join_redact_password, describe_auto_join_password,
-    normalize_auto_join_target,
+    auto_join_config_lua, auto_join_config_path, auto_join_program_args,
+    auto_join_redact_password, clear_auto_join_config_at, describe_auto_join_password,
+    install_auto_join_hook_at, normalize_auto_join_target, write_auto_join_config_at,
+    AUTO_JOIN_CONFIG_FILE, AUTO_JOIN_HOOK_FILE, AUTO_JOIN_HOOK_SOURCE,
+    AUTO_JOIN_MARKER_TTL_SECS, ExitLogLevel, LaunchExit, StderrTail,
     build_fast_launch_cache, build_file_java_args, class_annotations, class_references,
     compose_title_background_at, default_bat_launch_command, is_memory_arg,
     parse_bat_launch_command,
     configure_viewpoint_three_d_at_paths, create_fast_launch_backup_at, delete_shaderpack_at,
     discover_mod_info_files, fast_launch_cache_matches, fast_launch_cache_mods_at,
+    drain_stderr, exit_log_entry, flatten_detail,
     force_zombie_buddy_policy_at_paths, game_path_from_library, import_shaderpack_to,
     install_locations_from_libraries, install_zombie_buddy_at_paths,
     jar_mod_injection_matches,
     is_builtin_background_path, jar_scan_candidates, jar_scan_inputs,
+    launch_project_zomboid_reporting,
     library_paths_from_config, list_viewpoint_shaderpacks_at, list_viewpoint_shots_at,
     steam_screenshots_directory_at,
     load_app_settings_at, merge_lua_mod_entry, mod_inner_event, mod_jar_path,
-    mod_loader_policy_agent, mod_marker_event, mod_poster_path, mod_progress_units,
+    mod_info_disk_index_at, mod_loader_policy_agent, mod_marker_event, mod_poster_path,
+    mod_progress_units,
     normalize_blur_strength, normalize_font_contrast, normalize_font_family,
     normalize_font_scale, normalize_mod_loader_scheme, normalize_translation_engine,
     normalize_translation_language, normalize_custom_display_name, valid_custom_game_path,
@@ -39,9 +45,11 @@ use super::{
     workshop_path_from_library,
     write_default_mod_ids, write_fast_launch_cache_at, write_jar_mod_state,
     zombie_buddy_source_from_libraries, zombie_buddy_status, AppSettings, FastLaunchCache,
-    JarModStateEntry, JarModStateFile, JavaPatchMethod, LuaModEntry, ScannedJarMod,
+    JarModStateEntry, JarModStateFile, JavaPatchMethod, LuaModEntry, ModInfoDiskIndex,
+    ScannedJarMod,
     SteamProfile, FAST_LAUNCH_BACKUP_MANIFEST, FAST_LAUNCH_BACKUP_VERSION,
     FAST_LAUNCH_CACHE_FILE, FAST_LAUNCH_CACHE_FORMAT, PROJECT_ZOMBOID_APP_ID,
+    LAUNCH_PROGRESS_EVENT, LAUNCH_PROGRESS_STAGES, LaunchProgress,
     VIEWPOINT_MOD_ID, ZOMBIE_BUDDY_AGENT, ZOMBIE_BUDDY_MOD_ID,
     ZOMBIE_BUDDY_POLICY_AGENT,
 };
@@ -49,6 +57,7 @@ use image::{GenericImageView, RgbaImage};
 use std::{fs, io::Write, path::Path};
 use zip::{write::SimpleFileOptions, ZipWriter};
 
+use super::announce::{normalize_announcement_feed, AnnouncementFeed};
 use super::recommend::{normalize_up_recommend_feed, UpRecommendFeed};
 
 use super::{
@@ -226,6 +235,7 @@ fn persists_background_and_memory_settings() {
         native_titlebar: true,
         launch_arguments: vec!["-agentlib:zbNative".to_string(), "--".to_string()],
         overlay_background_color: Some("#1E90FF".to_string()),
+        new_launch_screen: true,
         mod_loader_scheme: Some("none".to_string()),
         fast_launch: false,
         jar_mod_use_disk_state_on_startup: true,
@@ -399,6 +409,101 @@ fn up_recommend_images_resolve_relative_to_the_feed() {
     assert_eq!(
         normalized.groups[0].items[0].cover.as_deref(),
         Some("https://pzm.sanyec.top/ads/a.png")
+    );
+}
+
+#[test]
+fn announcement_feed_keeps_text_colors_and_icons() {
+    let feed: AnnouncementFeed = serde_json::from_str(
+        r#"{
+          "version": 1,
+          "updatedAt": " 2026-12-31 ",
+          "announcements": [
+            {"id": "new-year", "segments": [
+              {"type": "icon", "svg": " <svg viewBox='0 0 24 24'><path fill='#FFD166' d='M0 0'/></svg> ", "alt": " 星 "},
+              {"text": " 元旦快乐 ", "color": "RED"},
+              {"text": "黄色", "color": "yellow"},
+              {"text": "蓝色", "color": "blue"},
+              {"text": "普通", "color": "purple"},
+              {"type": "icon", "src": "announce/logo.png", "alt": "图标"},
+              {"type": "text", "text": "   "},
+              {"type": "icon", "src": "announce/evil.js"},
+              {"type": "icon", "svg": "<svg onload='alert(1)'></svg>"},
+              {"type": "icon", "svg": "<svg><script>alert(1)</script></svg>"},
+              {"type": "unknown", "text": "x"}
+            ]},
+            {"id": "empty", "segments": []}
+          ]
+        }"#,
+    )
+    .unwrap();
+
+    let normalized = normalize_announcement_feed(
+        feed,
+        Some("https://pzmapi.sanyec.top/api/announce.json"),
+    );
+    assert_eq!(normalized.updated_at, "2026-12-31");
+    // enabled 缺省按开启处理。
+    assert!(normalized.enabled);
+    // 空公告整条丢弃，坏片段逐条丢弃。
+    assert_eq!(normalized.announcements.len(), 1);
+    let segments = &normalized.announcements[0].segments;
+    assert_eq!(segments.len(), 6);
+
+    assert_eq!(segments[0].kind, "icon");
+    assert_eq!(
+        segments[0].svg.as_deref(),
+        Some("<svg viewBox='0 0 24 24'><path fill='#FFD166' d='M0 0'/></svg>")
+    );
+    assert_eq!(segments[0].alt.as_deref(), Some("星"));
+
+    assert_eq!(segments[1].text, "元旦快乐");
+    assert_eq!(segments[1].color.as_deref(), Some("red"));
+    assert_eq!(segments[2].color.as_deref(), Some("yellow"));
+    assert_eq!(segments[3].color.as_deref(), Some("blue"));
+    assert_eq!(segments[4].text, "普通");
+    assert_eq!(segments[4].color, None);
+
+    // 相对路径按公告 JSON 所在地址解析。
+    assert_eq!(segments[5].kind, "icon");
+    assert_eq!(
+        segments[5].src.as_deref(),
+        Some("https://pzmapi.sanyec.top/api/announce/logo.png")
+    );
+}
+
+#[test]
+fn disabled_announcements_hide_everything() {
+    let feed: AnnouncementFeed = serde_json::from_str(
+        r#"{
+          "enabled": false,
+          "announcements": [{"id": "a", "segments": [{"text": "公告"}]}]
+        }"#,
+    )
+    .unwrap();
+    let normalized = normalize_announcement_feed(feed, None);
+    assert!(!normalized.enabled);
+    assert!(normalized.announcements.is_empty());
+}
+
+#[test]
+fn announcement_icons_reject_unsafe_urls() {
+    let feed: AnnouncementFeed = serde_json::from_str(
+        r#"{
+          "announcements": [{"segments": [
+            {"type": "icon", "src": "javascript:alert(1)"},
+            {"type": "icon", "src": "https://example.com/icon.gif"},
+            {"type": "icon", "src": "https://example.com/icon.png?v=1"}
+          ]}]
+        }"#,
+    )
+    .unwrap();
+    let normalized = normalize_announcement_feed(feed, None);
+    let segments = &normalized.announcements[0].segments;
+    assert_eq!(segments.len(), 1);
+    assert_eq!(
+        segments[0].src.as_deref(),
+        Some("https://example.com/icon.png?v=1")
     );
 }
 
@@ -2387,6 +2492,181 @@ fn detects_existing_install_without_workshop_source() {
     assert!(status.missing_components.is_empty());
 }
 
+/// PZO（工坊 3787481250）等优化器安装时会重写 ProjectZomboid64.json，并在 Steam 启动项
+/// 已带 agent 时把它从 JSON 的 vmArgs 里删掉。加载器实际由启动项提供、模组照常生效，
+/// 不能因为 JSON 里没有 agent 就判成「未安装」并锁掉 JAR 模组管理。
+#[test]
+fn json_without_agent_is_ready_when_steam_launch_options_supply_it() {
+    let temp = tempfile::tempdir().unwrap();
+    let game = temp.path().join("ProjectZomboid");
+    let steam_config = temp.path().join("localconfig.vdf");
+    fs::create_dir_all(&game).unwrap();
+    fs::write(game.join("zbNative.dll"), b"dll").unwrap();
+    fs::write(game.join("ZombieBuddy.jar"), b"jar").unwrap();
+    // PZO 装完的样子：主类换成它的入口，vmArgs 里没有 ZombieBuddy 的 agent。
+    fs::write(
+        game.join("ProjectZomboid64.json"),
+        r#"{"classpath":[".","PZOptimEngine.jar","projectzomboid.jar"],"mainClass":"com/pzoptimizer/PZOEntrypoint","vmArgs":["-Xmx16384m","-XX:+UseZGC"]}"#,
+    )
+    .unwrap();
+    fs::write(
+        game.join("ProjectZomboid64.bat"),
+        "SET _JAVA_OPTIONS=-agentlib:zbNative\r\n",
+    )
+    .unwrap();
+    let steam_config_with_agent = r#""UserLocalConfigStore"
+{
+"Apps"
+{
+    "108600"
+    {
+        "LaunchOptions"    "-agentlib:zbNative=policy=allow-all -Xmx16384m"
+    }
+}
+}"#;
+    fs::write(&steam_config, steam_config_with_agent).unwrap();
+
+    // Steam 启动项带着 agent：JSON 里没有也算就绪。
+    let status = zombie_buddy_status(Some(&game), None, &[steam_config.clone()], true);
+    assert!(status.installed, "{:?}", status.missing_components);
+    assert!(status.missing_components.is_empty());
+
+    // 不经 Steam（自定义游戏路径）时没有启动项兜底，JSON 缺 agent 仍要报出来。
+    let status = zombie_buddy_status(Some(&game), None, &[], false);
+    assert!(!status.installed);
+    assert_eq!(
+        status.missing_components,
+        vec!["ProjectZomboid64.json".to_string()]
+    );
+
+    // Steam 启动项里也没有 agent：JSON 与启动项都报缺（保持原有报缺顺序）。
+    let steam_config_without_agent = temp.path().join("no-agent.vdf");
+    fs::write(
+        &steam_config_without_agent,
+        steam_config_with_agent.replace("-agentlib:zbNative=policy=allow-all ", ""),
+    )
+    .unwrap();
+    let status = zombie_buddy_status(Some(&game), None, &[steam_config_without_agent], true);
+    assert!(!status.installed);
+    assert_eq!(
+        status.missing_components,
+        vec![
+            "ProjectZomboid64.json".to_string(),
+            "Steam LaunchOptions".to_string()
+        ]
+    );
+
+    // 多个 Steam 配置里只要有一个启动项没带 agent，就不能靠启动项兜底。
+    let second_config = temp.path().join("second.vdf");
+    fs::write(
+        &second_config,
+        steam_config_with_agent.replace("-agentlib:zbNative=policy=allow-all ", ""),
+    )
+    .unwrap();
+    let status = zombie_buddy_status(Some(&game), None, &[steam_config, second_config], true);
+    assert!(!status.installed);
+
+    // JSON 文件本身没了：游戏的 exe 靠它启动，即使启动项带着 agent 也照报。
+    let temp = tempfile::tempdir().unwrap();
+    let game = temp.path().join("ProjectZomboid");
+    let steam_config = temp.path().join("localconfig.vdf");
+    fs::create_dir_all(&game).unwrap();
+    fs::write(game.join("zbNative.dll"), b"dll").unwrap();
+    fs::write(game.join("ZombieBuddy.jar"), b"jar").unwrap();
+    fs::write(
+        game.join("ProjectZomboid64.bat"),
+        "SET _JAVA_OPTIONS=-agentlib:zbNative\r\n",
+    )
+    .unwrap();
+    fs::write(&steam_config, steam_config_with_agent).unwrap();
+    let status = zombie_buddy_status(Some(&game), None, &[steam_config], true);
+    assert!(!status.installed);
+    assert_eq!(
+        status.missing_components,
+        vec!["ProjectZomboid64.json".to_string()]
+    );
+}
+
+/// 「从游戏文件启动」的进程退出记录：只有启动后不久就退掉的才落日志，失败的带上 stderr 尾部。
+fn launch_exit(lifetime_ms: u64, exit_code: Option<i32>, detail: &str) -> LaunchExit {
+    LaunchExit {
+        pid: 4242,
+        exit_code,
+        detail: detail.to_string(),
+        exited_at_ms: 0,
+        lifetime_ms,
+    }
+}
+
+#[test]
+fn early_game_exit_is_reported_with_stderr_tail() {
+    // 失败退出：错误级别，带上压成一行的 stderr 尾部。
+    let (level, line) = exit_log_entry(&launch_exit(
+        1_400,
+        Some(1),
+        "Error occurred during initialization of VM\nCould not find agent library zbNative",
+    ))
+    .unwrap();
+    assert_eq!(level, ExitLogLevel::Error);
+    assert!(line.contains("1 秒后"));
+    assert!(line.contains("退出码 1"));
+    assert!(line.ends_with(
+        "stderr：Error occurred during initialization of VM | Could not find agent library zbNative"
+    ));
+
+    // 连退出状态都没等到。
+    let (_, line) = exit_log_entry(&launch_exit(500, None, "")).unwrap();
+    assert!(line.contains("等待失败"));
+    assert!(!line.contains("stderr："));
+
+    // 退出码 0 但窗口都没出现过：只警告。
+    let (level, line) = exit_log_entry(&launch_exit(2_000, Some(0), "")).unwrap();
+    assert_eq!(level, ExitLogLevel::Warn);
+    assert!(line.contains("退出码 0"));
+
+    // 正常游玩之后的退出不归这里记（覆盖层会话的收尾负责）。
+    assert_eq!(exit_log_entry(&launch_exit(600_000, Some(1), "boom")), None);
+}
+
+#[test]
+fn stderr_tail_keeps_only_the_last_chunk() {
+    let mut tail = StderrTail::default();
+    assert_eq!(tail.text(), "");
+
+    // 游戏整局都在往 stderr 写：只留结尾，不能无限攒。
+    for _ in 0..6 {
+        tail.push(&[b'x'; 4096]);
+    }
+    tail.push(b"Could not find agent library zbNative\n");
+    let text = tail.text();
+    assert!(text.ends_with("Could not find agent library zbNative"));
+    assert!(text.len() < 8 * 1024 + 64);
+
+    // 截断点落在多字节字符中间：开头的残缺字节丢掉，而不是顶着一个乱码字符。
+    let mut tail = StderrTail::default();
+    for _ in 0..5 {
+        tail.push("错".repeat(1366).as_bytes());
+    }
+    tail.push(b"tail");
+    let text = tail.text();
+    assert!(text.ends_with("tail"));
+    assert!(!text.starts_with('\u{fffd}'));
+
+    // 排空管道：读到 EOF 为止，内容原样进尾部。
+    let mut tail = StderrTail::default();
+    drain_stderr(&b"first line\nsecond line"[..], &mut tail);
+    assert_eq!(tail.text(), "first line\nsecond line");
+}
+
+#[test]
+fn stderr_detail_is_flattened_and_capped_for_the_log() {
+    assert_eq!(flatten_detail("  Error A\n\nError B\r\n"), "Error A | Error B");
+    assert_eq!(flatten_detail(""), "");
+    let flat = flatten_detail(&"x".repeat(5_000));
+    assert!(flat.ends_with('…'));
+    assert!(flat.chars().count() < 2_000);
+}
+
 #[test]
 fn selects_only_the_most_recent_steam_user_config() {
     let temp = tempfile::tempdir().unwrap();
@@ -4367,4 +4647,156 @@ fn auto_join_password_log_never_plaintext() {
         describe_auto_join_password(None),
         describe_auto_join_password(Some("   "))
     );
+}
+
+#[test]
+fn auto_join_hook_avoids_restricted_lua_file_apis() {
+    // B42.23：非模组 Lua 调用 cacheFileExists/getFileReader/getFileWriter 会抛
+    // IllegalStateException（legacyModStorage 仅限模组）。钩子不能再依赖这些函数。
+    for forbidden in [
+        "cacheFileExists(",
+        "getFileReader(",
+        "getFileWriter(",
+        "getFileInput(",
+        "getFileOutput(",
+        "listFilesInZomboidLuaDirectory(",
+    ] {
+        assert!(
+            !AUTO_JOIN_HOOK_SOURCE.contains(forbidden),
+            "自动加入钩子不能再调用 {forbidden}"
+        );
+    }
+    assert!(AUTO_JOIN_HOOK_SOURCE.contains("PZM_AUTOJOIN_TARGET"));
+}
+
+#[test]
+fn auto_join_config_lua_is_escaped_and_has_expiry() {
+    let lua = auto_join_config_lua("1.2.3.4:16261", 1_700_000_000);
+    assert!(lua.contains("PZM_AUTOJOIN_TARGET = \"1.2.3.4:16261\""));
+    assert!(lua.contains("PZM_AUTOJOIN_EXPIRES = 1700000000"));
+    // 恶意/异常 host 不能逃出 Lua 字符串字面量（引号、反斜杠、换行都转义）。
+    let tricky = auto_join_config_lua("bad\"host\\\n:1", 9);
+    assert!(tricky.contains("PZM_AUTOJOIN_TARGET = \"bad\\\"host\\\\\\010:1\""));
+    assert_eq!(tricky.lines().filter(|line| line.contains("PZM_AUTOJOIN_TARGET")).count(), 1);
+}
+
+#[test]
+fn auto_join_launch_marker_lives_next_to_hook_and_cleans_up() {
+    let temp = tempfile::tempdir().unwrap();
+    let game = temp.path();
+    assert!(install_auto_join_hook_at(game).unwrap());
+    // 幂等：内容一致不重复写。
+    assert!(!install_auto_join_hook_at(game).unwrap());
+    let hook_path = game.join("media").join("lua").join("client").join(AUTO_JOIN_HOOK_FILE);
+    let config_path = auto_join_config_path(game);
+    assert_eq!(
+        config_path,
+        game.join("media").join("lua").join("client").join(AUTO_JOIN_CONFIG_FILE)
+    );
+    assert_eq!(fs::read_to_string(&hook_path).unwrap(), AUTO_JOIN_HOOK_SOURCE);
+
+    let before = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs();
+    write_auto_join_config_at(&config_path, "192.168.1.10:16261").unwrap();
+    let content = fs::read_to_string(&config_path).unwrap();
+    assert!(content.contains("PZM_AUTOJOIN_TARGET = \"192.168.1.10:16261\""));
+    let expires: u64 = content
+        .lines()
+        .find_map(|line| line.strip_prefix("PZM_AUTOJOIN_EXPIRES = "))
+        .unwrap()
+        .parse()
+        .unwrap();
+    assert!(expires >= before + AUTO_JOIN_MARKER_TTL_SECS);
+    assert!(expires <= before + AUTO_JOIN_MARKER_TTL_SECS + 60);
+
+    assert!(clear_auto_join_config_at(&config_path));
+    assert!(!config_path.exists());
+    // 再清一次返回 false（幂等）。
+    assert!(!clear_auto_join_config_at(&config_path));
+}
+
+/// 「启用了却没有 loading 行」要按磁盘状态分类：索引得同时认得启用和被改名禁用的 mod.info，
+/// 又不能把没写 id 的、Lua 目录里的同名文件、忽略目录里的东西算成模组。
+#[test]
+fn mod_info_disk_index_lists_known_and_disabled_ids() {
+    let root = tempfile::tempdir().unwrap();
+    let base = root.path();
+    let write = |relative: &str, content: &str| {
+        let path = base.join(relative);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, content).unwrap();
+    };
+    let info = |id: &str| format!("id={id}\nname={id}\n");
+
+    // 工坊布局（版本目录里一个）和 Zomboid\mods 布局（模组根下一个）都要认。
+    write("42/mod.info", &info("EnabledMod"));
+    write("DisabledMod/mod.info.disabled", &info("DisabledMod"));
+    // 同一个 id 既留了一份启用的、又有一份被禁用的：两个集合里都有（收尾时按禁用算）。
+    write("Mixed/mod.info", &info("MixedMod"));
+    write("Mixed/42/mod.info.disabled", &info("mixedmod"));
+    write("NoId/mod.info", "name=no id here\n");
+    write("EnabledMod/media/lua/client/mod.info", &info("LuaShellFake"));
+    write("tmp/mod.info", &info("IgnoredDirMod"));
+
+    let index = mod_info_disk_index_at(&[base.to_path_buf()]);
+    let set = |ids: &[&str]| {
+        ids.iter()
+            .map(|id| id.to_string())
+            .collect::<std::collections::HashSet<String>>()
+    };
+    assert_eq!(
+        index.known,
+        set(&["enabledmod", "disabledmod", "mixedmod"])
+    );
+    assert_eq!(index.disabled, set(&["disabledmod", "mixedmod"]));
+
+    // 空根列表、不存在的根目录：空索引，不 panic。
+    assert_eq!(mod_info_disk_index_at(&[]), ModInfoDiskIndex::default());
+    let missing = base.join("does-not-exist");
+    assert_eq!(
+        mod_info_disk_index_at(&[missing]),
+        ModInfoDiskIndex::default()
+    );
+}
+
+/// 启动流程进度事件：载荷形状与步骤表是和前端的约定（`src/gameProcess.ts` 的
+/// `launchStageFor` 按同一份 `stage` 推进启动卡片上的阶段式进度）。
+#[test]
+fn launch_progress_payload_and_stages_match_the_frontend_contract() {
+    let payload = serde_json::to_value(LaunchProgress {
+        stage: "spawn",
+        message: "正在通过 Steam 拉起游戏…",
+    })
+    .unwrap();
+    assert_eq!(
+        payload,
+        serde_json::json!({ "stage": "spawn", "message": "正在通过 Steam 拉起游戏…" })
+    );
+    assert_eq!(LAUNCH_PROGRESS_EVENT, "launch-progress");
+
+    let mut seen = std::collections::HashSet::new();
+    for stage in LAUNCH_PROGRESS_STAGES {
+        assert!(!stage.is_empty() && seen.insert(stage), "重复或为空的阶段标识：{stage}");
+    }
+    assert_eq!(LAUNCH_PROGRESS_STAGES.first(), Some(&"check"));
+    assert_eq!(LAUNCH_PROGRESS_STAGES.last(), Some(&"spawn"));
+}
+
+/// 启动命令在任何实际动作之前就先报第一步：用一个必然被拒的内存上限，
+/// 让流程停在第一步之后，既验证回调接通，又不碰 Steam 配置与游戏目录。
+#[test]
+fn launch_reports_its_first_step_before_touching_anything() {
+    // 回调是 `Fn`：用 RefCell 记录调用，闭包本身只借用。
+    let seen = std::cell::RefCell::new(Vec::new());
+    let error = launch_project_zomboid_reporting(u64::MAX, Vec::new(), None, None, &|stage, message| {
+        seen.borrow_mut().push((stage.to_string(), message.to_string()));
+    })
+    .unwrap_err();
+    let seen = seen.into_inner();
+    assert!(error.contains("内存限制"), "{error}");
+    assert_eq!(seen.len(), 1, "{seen:?}");
+    assert_eq!(seen[0].0, "check");
+    assert!(seen[0].1.contains("内存"));
 }

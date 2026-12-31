@@ -1,5 +1,5 @@
 @echo off
-rem PZ Manager demo local launcher: starts a static server and opens the browser.
+rem PZL2 demo local launcher: starts a static server and opens the browser.
 rem Close this window to stop the server.
 cd /d "%~dp0"
 rem Anti-footgun: this file is copied VERBATIM into the built demo folder and is the
@@ -7,7 +7,7 @@ rem ready-to-run launcher there. If it is double-clicked from the SOURCE folder 
 rem the static server would hand raw un-compiled .tsx to the browser as
 rem application/octet-stream and the module load fails. Detect that and redirect.
 if exist "%~dp0main.tsx" (
-  echo [PZ Manager demo] This launcher is inside the SOURCE folder and cannot run raw TypeScript.
+  echo [PZL2 demo] This launcher is inside the SOURCE folder and cannot run raw TypeScript.
   echo.
   echo   Open the READY-TO-RUN launcher instead:  docs\promo\release-page\demo\  (the .bat inside it)
   echo   Or rebuild first:  npx vite build --config vite.demo.config.ts
@@ -21,7 +21,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -Command ^
   "$listener = New-Object System.Net.HttpListener;" ^
   "$listener.Prefixes.Add('http://127.0.0.1:10086/');" ^
   "$listener.Start();" ^
-  "Write-Host 'PZ Manager demo running at http://127.0.0.1:10086/ - close this window to stop.';" ^
+  "Write-Host 'PZL2 demo running at http://127.0.0.1:10086/ - close this window to stop.';" ^
   "$mime = @{ '.html'='text/html; charset=utf-8'; '.js'='text/javascript'; '.css'='text/css'; '.png'='image/png'; '.jpg'='image/jpeg'; '.jpeg'='image/jpeg'; '.svg'='image/svg+xml'; '.woff2'='font/woff2'; '.mp3'='audio/mpeg'; '.json'='application/json'; '.ico'='image/x-icon' };" ^
   "while ($listener.IsListening) {" ^
   "  $ctx = $listener.GetContext();" ^

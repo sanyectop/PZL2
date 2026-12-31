@@ -76,9 +76,75 @@ function recommendFeedPlugin(): Plugin {
   };
 }
 
+/** 开发期把官网 API 的公告数据暴露给启动器：debug 构建的 ANNOUNCE_FEED_URL 指向
+ *  http://127.0.0.1:10002/api/announce.json，映射到本地 update-api 目录里的
+ *  announce.json（与线上部署的是同一份），图标相对路径 /api/announce/* 也由这里读取。 */
+function announceFeedPlugin(): Plugin {
+  const apiRoot = new URL("./update-api(服务端请勿上传)/api/", import.meta.url);
+  const feedFile = new URL("announce.json", apiRoot);
+  const imageTypes: Record<string, string> = {
+    png: "image/png",
+    svg: "image/svg+xml",
+  };
+  return {
+    name: "pz-announce-feed",
+    configureServer(server) {
+      server.middlewares.use((request, response, next) => {
+        if (request.method !== "GET" && request.method !== "HEAD") {
+          next();
+          return;
+        }
+        const pathname = (request.url ?? "").split("?")[0];
+        if (pathname === "/api/announce.json") {
+          try {
+            const body = readFileSync(feedFile);
+            response.statusCode = 200;
+            response.setHeader("Content-Type", "application/json; charset=utf-8");
+            response.setHeader("Cache-Control", "no-store");
+            response.setHeader("Access-Control-Allow-Origin", "*");
+            response.end(request.method === "HEAD" ? undefined : body);
+          } catch (error) {
+            next(error as Error);
+          }
+          return;
+        }
+        if (pathname.startsWith("/api/announce/")) {
+          const name = pathname.slice("/api/announce/".length);
+          const extension = name.split(".").pop()?.toLowerCase() ?? "";
+          if (
+            !name ||
+            !(extension in imageTypes) ||
+            name.includes("..") ||
+            name.includes("\\")
+          ) {
+            next();
+            return;
+          }
+          const fileUrl = new URL(`announce/${name}`, apiRoot);
+          if (!fileUrl.href.startsWith(apiRoot.href)) {
+            next();
+            return;
+          }
+          try {
+            const body = readFileSync(fileUrl);
+            response.statusCode = 200;
+            response.setHeader("Content-Type", imageTypes[extension]);
+            response.setHeader("Cache-Control", "no-store");
+            response.end(request.method === "HEAD" ? undefined : body);
+          } catch {
+            next();
+          }
+          return;
+        }
+        next();
+      });
+    },
+  };
+}
+
 // https://vite.dev/config/
 export default defineConfig(() => ({
-  plugins: [react(), recommendFeedPlugin()],
+  plugins: [react(), recommendFeedPlugin(), announceFeedPlugin()],
 
   // Vite options tailored for Tauri development and only applied in `tauri dev` or `tauri build`
   //

@@ -189,6 +189,73 @@ pub fn extract_jar_path(line: &str) -> Option<String> {
         .map(str::to_string)
 }
 
+/// 从 `[ZB]     <javaId>   <路径>.jar` 行里取出 (Java 模组 id, jar 路径)。
+///
+/// ZombieBuddy 的 `java mod list to load` / `java mod list after processing` 两个列表
+/// 用这个形状。路径取「id 之后的全部内容」：模组目录名带空格很常见
+/// （`Yeah it's water bitch`），按空白切 token 会把路径截断。
+/// 不是列表条目（没有以 jar 结尾的路径）返回 None。
+pub fn parse_zb_java_entry(line: &str) -> Option<(&str, &str)> {
+    let rest = line.rsplit_once("[ZB]")?.1.trim_start();
+    let (id, path) = rest.split_once(char::is_whitespace)?;
+    let path = path.trim();
+    let looks_like_id = !id.is_empty() && !id.chars().any(|character| matches!(character, ':' | '\\' | '/'));
+    if !looks_like_id || !path.to_ascii_lowercase().ends_with(".jar") {
+        return None;
+    }
+    Some((id, path))
+}
+
+/// ZombieBuddy 拒绝某个 Java 模组的说明行，形如
+/// `[ZB] [?] Blocking Java mod by stored denial: <显示名> (<jar 路径>)`，
+/// 取出 (原因, 显示名, jar 路径)。
+///
+/// 只认括号里是**盘符开头的 jar 路径**的行：`[ZB] Excluded: …\mod.info (loaded as Java
+/// agent…)` 的括号里是说明文字，不是拒绝某个 jar。显示名自己可以带括号
+/// （`VariableSkinBoobBounceViewpoint(Requires ZombieBuddy)`），所以从右往左找第一个
+/// 后面紧跟盘符路径的 `(`。
+pub fn parse_zb_java_block(line: &str) -> Option<(&str, &str, &str)> {
+    let rest = line.rsplit_once("[ZB] [?]")?.1.trim();
+    let body = rest.strip_suffix(')')?;
+    let open = body.char_indices().rev().find_map(|(index, character)| {
+        (character == '(' && is_drive_path(&body[index + 1..])).then_some(index)
+    })?;
+    let jar = body[open + 1..].trim();
+    if !jar.to_ascii_lowercase().ends_with(".jar") {
+        return None;
+    }
+    let (reason, name) = rest[..open].split_once(':')?;
+    Some((reason.trim(), name.trim(), jar))
+}
+
+/// `C:\…` / `d:/…` 这种盘符开头的绝对路径。
+fn is_drive_path(text: &str) -> bool {
+    let bytes = text.as_bytes();
+    bytes.len() >= 3
+        && bytes[0].is_ascii_alphabetic()
+        && bytes[1] == b':'
+        && matches!(bytes[2], b'\\' | b'/')
+}
+
+/// jar 路径的比较键：小写、统一斜杠、消掉 `..` 段。
+///
+/// ZombieBuddy 打印的路径常写成 `…\ZombieBuddy\42\..\libs\ZombieBuddy.jar`，和启动器从
+/// mod.info 推出来的路径不是一个字符串，但指的是同一个文件。
+pub fn normalize_jar_path(path: &str) -> String {
+    let forward = path.replace('\\', "/");
+    let mut segments: Vec<&str> = Vec::new();
+    for segment in forward.split('/') {
+        match segment {
+            "" | "." => {}
+            ".." if segments.last().is_some_and(|last| *last != "..") => {
+                segments.pop();
+            }
+            other => segments.push(other),
+        }
+    }
+    segments.join("/").to_lowercase()
+}
+
 /// 规范化一行游戏控制台输出：去掉 `LOG ... > ` 前缀、截断到 120 字符。
 pub fn normalize_console_line(line: &str) -> Option<String> {
     let trimmed = line.trim_end_matches(['\r', '\n']).trim();
@@ -271,6 +338,59 @@ mod tests {
             Some("H:\\SteamLibrary\\steamapps\\workshop\\content\\108600\\3809306528\\mods\\Viewpoint\\42\\media\\java\\client\\Viewpoint.jar".to_string())
         );
         assert_eq!(extract_jar_path("[ZB] Java mod approvals read from ..."), None);
+    }
+
+    /// ZombieBuddy 对 Java 模组的处理有自己的日志，游戏的 `loading <id>` 只说明 Lua 壳
+    /// 被挂进了 Lua。判定「Java 模组被拒绝加载」要读这些行（2026-12-26 用户反馈）。
+    #[test]
+    fn parses_zombie_buddy_java_mod_lines() {
+        // 两个列表的条目：id + 路径；路径里带空格也要完整取出。
+        let entry = "LOG  : General      f:0> [ZB]     poolpitvp   C:\\Users\\Me\\Zomboid\\mods\\pzmanager-ws-3816856700-Yeah it's water bitch\\42\\media\\java\\client\\PoolPitVP.jar";
+        assert_eq!(
+            parse_zb_java_entry(entry),
+            Some((
+                "poolpitvp",
+                "C:\\Users\\Me\\Zomboid\\mods\\pzmanager-ws-3816856700-Yeah it's water bitch\\42\\media\\java\\client\\PoolPitVP.jar"
+            ))
+        );
+        // 列表标题、审批文件、说明行都不是条目。
+        assert_eq!(parse_zb_java_entry("LOG  : General      f:0> [ZB] java mod list to load:"), None);
+        assert_eq!(parse_zb_java_entry("[ZB] Java mod approvals read from C:\\Users\\Me\\.zombie_buddy\\mod_approvals.json: 50 mod(s)"), None);
+        assert_eq!(parse_zb_java_entry("[ZB] Excluded: F:\\PZ\\ZombieBuddy\\42\\mod.info (loaded as Java agent, skipping normal mod loading) (version 2.3.4)"), None);
+        assert_eq!(parse_zb_java_entry("[ZB] patching zombie.iso.IsoWorld with 2 advice(s)"), None);
+
+        // 点名拒绝：原因 + 显示名 + jar。
+        assert_eq!(
+            parse_zb_java_block("LOG  : General      f:0> [ZB] [?] Blocking Java mod by stored denial: ViewpointUI (F:\\SteamLibrary\\steamapps\\workshop\\content\\108600\\3812616893\\mods\\ViewpointUI\\42\\media\\java\\client\\ViewpointUI.jar)"),
+            Some((
+                "Blocking Java mod by stored denial",
+                "ViewpointUI",
+                "F:\\SteamLibrary\\steamapps\\workshop\\content\\108600\\3812616893\\mods\\ViewpointUI\\42\\media\\java\\client\\ViewpointUI.jar"
+            ))
+        );
+        // 显示名自己带括号：仍以「后面紧跟盘符路径的那个括号」为准。
+        assert_eq!(
+            parse_zb_java_block("[ZB] [?] Blocking Java mod by stored denial: VariableSkinBoobBounceViewpoint(Requires ZombieBuddy) (F:\\PZ\\VSDynamicsViewpoint.jar)"),
+            Some((
+                "Blocking Java mod by stored denial",
+                "VariableSkinBoobBounceViewpoint(Requires ZombieBuddy)",
+                "F:\\PZ\\VSDynamicsViewpoint.jar"
+            ))
+        );
+        // 括号里不是 jar 路径的说明行不算拒绝某个 Java 模组。
+        assert_eq!(parse_zb_java_block("[ZB] Excluded: F:\\PZ\\ZombieBuddy\\42\\mod.info (loaded as Java agent, skipping normal mod loading) (version 2.3.4)"), None);
+        assert_eq!(parse_zb_java_block("[ZB] [?] Skipping server-only mod F:\\PZ\\Movement\\common\\mod.info"), None);
+        assert_eq!(parse_zb_java_block("[ZB] [?] Authors list fetch failed: request timed out"), None);
+
+        // 路径比较键：大小写、斜杠方向、`..` 段都不影响。
+        assert_eq!(
+            normalize_jar_path("F:\\PZ\\ZombieBuddy\\42\\..\\libs\\ZombieBuddy.jar"),
+            normalize_jar_path("f:/pz/zombiebuddy/libs/zombiebuddy.jar")
+        );
+        assert_ne!(
+            normalize_jar_path("F:\\PZ\\A\\mods\\x.jar"),
+            normalize_jar_path("F:\\PZ\\B\\mods\\x.jar")
+        );
     }
 
     #[test]

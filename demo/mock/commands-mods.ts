@@ -1,11 +1,87 @@
 /** 检测 / 模组 / 启动流程命令。 */
-import { delay } from "./bus";
+import { delay, emit } from "./bus";
 import { modPosterPng } from "./media";
 import {
   appendLog, detection, game, jarMods, luaMods, memory, modPresets, settings,
 } from "./state";
 import { launchGame, startJarScan, startOverlaySession, stopGame } from "./operations";
-import type { LuaModEntry, ModPreset } from "../../src/app/types";
+import type { LuaModEntry, ModPreset, ModSecurityItem, ModSecurityReport } from "../../src/app/types";
+
+let lastModSecurityReport: ModSecurityReport | null = null;
+let nextModSecurityScanId = 1;
+
+/** 演示用：按序号稳定地造出 高风险 / 建议复核 / 有提示 / 未发现风险 四类结论。 */
+function demoModSecurityItem(
+  mod: { key: string; name: string; modId: string; source: string; workshopId: string | null; rootPath: string; files: number },
+  index: number,
+): ModSecurityItem {
+  const item: ModSecurityItem = {
+    key: mod.key,
+    name: mod.name,
+    modId: mod.modId,
+    source: mod.source,
+    workshopId: mod.workshopId,
+    rootPath: mod.rootPath,
+    verdict: "clean",
+    filesScanned: mod.files,
+    totalBytes: 180_000 + index * 133_337,
+    findings: [],
+    changes: [],
+    firstScan: false,
+  };
+  const variant = index % 6;
+  if (variant === 0) {
+    item.verdict = "high";
+    item.findings = [
+      {
+        severity: "high",
+        code: "java-exec",
+        title: "调用系统命令（Runtime.exec）",
+        detail: "命中：java/lang/Runtime.exec；涉及类：demo/mod/Loader",
+        path: "42/media/java/client/DemoMod.jar",
+      },
+      {
+        severity: "medium",
+        code: "java-file-write",
+        title: "直接写入文件（FileOutputStream / FileWriter 等）",
+        detail: "命中：java/io/FileOutputStream.<init>；涉及类：demo/mod/Loader",
+        path: "42/media/java/client/DemoMod.jar",
+      },
+    ];
+    item.changes = [
+      {
+        kind: "modified",
+        severity: "medium",
+        path: "42/media/java/client/DemoMod.jar",
+        detail: "JAR / 压缩包内容已更新（常见于模组更新，也可能是被替换）",
+      },
+    ];
+  } else if (variant === 2) {
+    item.verdict = "review";
+    item.findings = [
+      {
+        severity: "medium",
+        code: "java-network",
+        title: "网络访问（URL / Socket / HTTP）",
+        detail: "命中：java/net/URL.openConnection；涉及类：demo/mod/UpdateCheck",
+        path: "42/media/java/client/DemoMod.jar",
+      },
+    ];
+  } else if (variant === 4) {
+    item.verdict = "notice";
+    item.findings = [
+      {
+        severity: "low",
+        code: "lua-dynamic-code",
+        title: "使用了动态代码加载（loadstring / load）",
+        detail: "动态拼接或解码后再执行的代码无法在静态阶段看清意图，需要结合上下文判断",
+        path: "media/lua/client/demo_helpers.lua",
+        line: 12,
+      },
+    ];
+  }
+  return item;
+}
 
 function enabledLuaIds(): string[] {
   return luaMods.filter((mod) => mod.enabled).map((mod) => mod.id);
@@ -135,6 +211,72 @@ export const modCommands: Record<string, (args: Record<string, unknown>) => Prom
     await delay(100);
     void args.refreshCache;
     return startJarScan(jarMods);
+  },
+
+  get_mod_security_report: async () => {
+    await delay(80);
+    return lastModSecurityReport;
+  },
+
+  open_mod_security_log_folder: async () => {
+    await delay(80);
+    return "C:\\Users\\Demo\\Zomboid\\.pzmanager\\mod-security-logs";
+  },
+
+  start_mod_security_scan: async () => {
+    await delay(80);
+    const scanId = nextModSecurityScanId++;
+    const mods = [
+      ...luaMods.map((mod) => ({
+        key: mod.path,
+        name: mod.name,
+        modId: mod.id,
+        source: mod.source,
+        workshopId: mod.workshopId,
+        rootPath: mod.path,
+        files: 4 + (mod.name.length % 40),
+      })),
+      ...jarMods.map((mod) => ({
+        key: mod.modRoot,
+        name: mod.id,
+        modId: mod.infoId,
+        source: mod.workshopId ? "workshop" : "local",
+        workshopId: mod.workshopId ? String(mod.workshopId) : null,
+        rootPath: mod.modRoot,
+        files: 12 + (mod.patchClasses.length % 50),
+      })),
+    ];
+    const items = mods.map((mod, index) => demoModSecurityItem(mod, index));
+    const scannedAt = Math.floor(Date.now() / 1000);
+    const stamp = new Date(scannedAt * 1000);
+    const pad = (value: number, width = 2) => String(value).padStart(width, "0");
+    const logName = `scan-${stamp.getFullYear()}${pad(stamp.getMonth() + 1)}${pad(stamp.getDate())}-${pad(stamp.getHours())}${pad(stamp.getMinutes())}${pad(stamp.getSeconds())}-${pad(stamp.getMilliseconds(), 3)}.json`;
+    const report: ModSecurityReport = {
+      version: 1,
+      scannedAt,
+      durationMs: 1800,
+      items,
+      logPath: `C:\\Users\\Demo\\Zomboid\\.pzmanager\\mod-security-logs\\${logName}`,
+    };
+    void (async () => {
+      emit("mod-security-scan-update", { scanId, status: "started", scanned: 0, total: items.length, item: null, error: null });
+      await delay(350);
+      for (let index = 0; index < items.length; index += 1) {
+        await delay(90 + Math.random() * 80);
+        emit("mod-security-scan-update", {
+          scanId,
+          status: "item",
+          scanned: index + 1,
+          total: items.length,
+          item: items[index],
+          error: null,
+        });
+      }
+      lastModSecurityReport = report;
+      await delay(150);
+      emit("mod-security-scan-update", { scanId, status: "completed", scanned: items.length, total: items.length, item: null, error: null });
+    })();
+    return scanId;
   },
 
   set_zombie_buddy_mods_decisions: async (args) => {
@@ -285,7 +427,31 @@ export const modCommands: Record<string, (args: Record<string, unknown>) => Prom
     if (game.running) throw new Error("游戏已在运行。");
     const memoryMb = Number(args.memoryMb ?? 0);
     if (memoryMb < 1024 || memoryMb > memory.totalMb) throw new Error("内存限制超出可用范围。");
-    return launchGame((args.launchSource as string | null) ?? null);
+    const launchSource = (args.launchSource as string | null) ?? null;
+    // 和真实后端一样逐步报告「此刻在做什么」，启动卡片上的阶段式进度条才看得到每一步。
+    const steps: Array<[stage: string, message: string]> =
+      launchSource === "files"
+        ? [
+            ["check", "正在检查内存上限与启动设置…"],
+            ["launch-files", "正在改写游戏启动配置（内存上限与加载器）…"],
+            ["java-command", "正在解析游戏启动命令…"],
+            ["shaders", "正在应用光影包设置…"],
+            ["workshop-links", "正在映射创意工坊模组…"],
+            ["spawn", "正在启动游戏程序…"],
+          ]
+        : [
+            ["check", "正在检查内存上限与启动设置…"],
+            ["steam-options", "正在写入 Steam 启动项（内存上限与加载器参数）…"],
+            ["launch-files", "正在改写游戏启动配置（内存上限与加载器）…"],
+            ["shaders", "正在应用光影包设置…"],
+            ["memclean", "正在清理内存…"],
+            ["spawn", "正在通过 Steam 拉起游戏…"],
+          ];
+    for (const [stage, message] of steps) {
+      emit("launch-progress", { stage, message });
+      await delay(260);
+    }
+    return launchGame(launchSource);
   },
 
   start_overlay_session: async (args) => {

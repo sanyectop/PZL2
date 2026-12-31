@@ -337,7 +337,7 @@ mod overlay {
     /// Hook 回调。运行在游戏的渲染线程上，必须零 panic、零阻塞、零分配。
     unsafe extern "system" fn hooked_wgl_swap_buffers(hdc: *mut c_void) -> i32 {
         let original = ORIGINAL_SWAP_BUFFERS.load(Ordering::Acquire);
-        crate::ui::note_swap();
+        crate::ui::note_swap(hdc as usize);
 
         if !FIRST_CALL_LOGGED.swap(true, Ordering::Relaxed) {
             let context = unsafe { wglGetCurrentContext() } as usize;
@@ -382,7 +382,7 @@ mod overlay {
     /// 只挂 opengl32 一侧时这些机器上换帧数为 0，覆盖层永远出不来。
     unsafe extern "system" fn hooked_gdi_swap_buffers(hdc: *mut c_void) -> i32 {
         let original = ORIGINAL_GDI_SWAP.load(Ordering::Acquire);
-        crate::ui::note_swap();
+        crate::ui::note_swap(hdc as usize);
 
         if !GDI_FIRST_CALL_LOGGED.swap(true, Ordering::Relaxed) {
             let context = unsafe { wglGetCurrentContext() } as usize;

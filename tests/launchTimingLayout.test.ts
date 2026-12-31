@@ -59,7 +59,12 @@ test("startup polling survives the launch gap and only stops after the game was 
   // Steam 启动失败/被拦时的兜底：15 秒没见过进程就熔断（中断等待并提示，可立刻重试）。
   assert.match(appSource, /shouldBreakLaunchWait\(\{/);
   assert.match(appSource, /sawRunning,/);
-  assert.match(appSource, /elapsedMs: Date\.now\(\) - watchStart,/);
+  // 12-31 回归：15 秒等待从「真正拉起游戏（spawn）」起算，写配置 / 清理内存等前置步骤不计入，
+  // 否则清理内存慢一点就会在游戏启动前误报超时。
+  assert.match(appSource, /launchWaitStartForStage\(/);
+  assert.match(appSource, /elapsedMs: Date\.now\(\) - waitStart,/);
+  // 前置步骤另有很长的兜底上限，只防命令卡死。
+  assert.match(appSource, /LAUNCH_PREPARE_TIMEOUT_MS/);
   // 熔断后要能重试：停掉轮询并弹错误提示（带 Steam 是否在跑的差异化文案）。
   assert.match(appSource, /launchTimeoutMessage\(steamRunning\)/);
   assert.match(appSource, /steam_process_running/);

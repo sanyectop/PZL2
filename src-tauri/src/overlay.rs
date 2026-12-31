@@ -71,7 +71,7 @@ pub(crate) mod imp {
             if !module_path_matches(&loaded_path, &dll_path) {
                 message.push_str(&format!(
                     "\n注意：进程里加载的是另一份副本（{loaded_path}），与本次的 {} 不一致；\
-                     若出现红屏且没有文字，请清理旧版残留或重装 PZManager。",
+                     若出现红屏且没有文字，请清理旧版残留或重装 PZL2。",
                     dll_path.display()
                 ));
             }
@@ -98,7 +98,7 @@ pub(crate) mod imp {
         }
         Err(format!(
             "覆盖层 DLL 版本过旧（{}）：缺少新版界面标记，注入后只会显示红屏、没有任何文字。\
-             请更新或重新安装 PZManager，或用界面上的「选择 DLL」指定新版 pz_overlay.dll。",
+             请更新或重新安装 PZL2，或用界面上的「选择 DLL」指定新版 pz_overlay.dll。",
             path.display()
         ))
     }

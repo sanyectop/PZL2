@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>PZMANAGER · 功能演示（录制用单文件）</title>
+<title>PZL2 · 功能演示（录制用单文件）</title>
 <!--
-  PZMANAGER 宣传片演示：单文件、零依赖，双击即开。
+  PZL2 宣传片演示：单文件、零依赖，双击即开。
   8 段场景自动播放：启动页 → 支持库 → 截图管理 → 光影管理 → 资源中心 → 模组管理 → 设置 → 结尾。
 
   键盘：空格 暂停 / R 重播 / 1-8 跳场景 / H 辅助条 / C 字幕 / K 点击高亮 / F 全屏
@@ -225,7 +225,7 @@ body {
 .pz-top-nav-logo {
   display: grid; width: 1.9rem; height: 1.9rem; place-items: center;
   border-radius: var(--pz-radius-md); background: var(--pz-accent);
-  color: var(--pz-text-inverse); font-size: var(--pz-font-xs); font-weight: 800; letter-spacing: 0.02em;
+  color: var(--pz-text-inverse); font-size: 0.64rem; font-weight: 800; letter-spacing: 0;
 }
 .pz-top-nav-title { color: var(--pz-text-strong); font-size: var(--pz-font-md); font-weight: 700; letter-spacing: 0.06em; }
 .pz-side-nav { display: flex; gap: 0.3rem; }
@@ -684,8 +684,8 @@ body {
       <!-- 顶部悬浮胶囊导航 -->
       <aside class="pz-sidebar">
         <div class="pz-sidebar-brand">
-          <div class="pz-top-nav-logo">PZM</div>
-          <span class="pz-top-nav-title">PZMANAGER</span>
+          <div class="pz-top-nav-logo">PZL2</div>
+          <span class="pz-top-nav-title">PZL2</span>
         </div>
         <nav class="pz-side-nav" id="nav" aria-label="应用主导航"></nav>
       </aside>
@@ -895,9 +895,9 @@ body {
         <section class="pz-page" data-page="outro">
           <div class="pz-outro">
             <div class="pz-outro-inner">
-              <div class="pz-outro-logo">PZM</div>
-              <div class="pz-outro-title">PZMANAGER</div>
-              <div class="pz-outro-sub">Project Zomboid 启动器 · 模组 / 光影 / 截图 / 创意工坊，一个程序搞定</div>
+              <div class="pz-outro-logo">PZL2</div>
+              <div class="pz-outro-title">PZL2</div>
+              <div class="pz-outro-sub">Plain Zomboid Launcher 2 · 模组 / 光影 / 截图 / 创意工坊，一个程序搞定</div>
               <div class="pz-outro-points">
                 <span class="pz-outro-point">一键启动与内存配置</span>
                 <span class="pz-outro-point">Lua + JAR 模组管理</span>
@@ -1566,7 +1566,7 @@ body {
     {
       page: "outro",
       title: "结尾",
-      caption: "PZMANAGER · Project Zomboid 启动器",
+      caption: "PZL2 · Project Zomboid 启动器",
       async run(api) {
         await api.sleep(2600);
       },

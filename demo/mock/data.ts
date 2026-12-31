@@ -33,7 +33,7 @@ type LuaSeed = {
 
 const LUA_SEEDS: LuaSeed[] = [
   { id: "TsarsCommonLibrary", name: "Tsar's Common Library", workshopId: "2392709985", modDir: "TsarsCommonLibrary", enabled: true, isLoader: true, loadFirst: true, author: "Tsar", version: "2.4.1", description: "Shared library required by many of Tsar's mods. 多个模组共用的前置库。" },
-  { id: "ZombieBuddy", name: "ZombieBuddy", workshopId: "3619862853", modDir: "ZombieBuddy", enabled: true, isLoader: true, loadFirst: true, author: "PZ Manager", version: "1.7.0", description: "Java 模组加载器与覆盖层支持。Loader companion for PZ Manager." },
+  { id: "ZombieBuddy", name: "ZombieBuddy", workshopId: "3619862853", modDir: "ZombieBuddy", enabled: true, isLoader: true, loadFirst: true, author: "PZL2", version: "1.7.0", description: "Java 模组加载器与覆盖层支持。Loader companion for PZL2." },
   { id: "ModOptions", name: "Mod Options", workshopId: "2694448564", modDir: "ModOptions", enabled: true, author: "Alree", version: "1.3.0", description: "In-game configuration menu for mods. 游戏内模组设置菜单。" },
   { id: "BetterSorting", name: "Better Sorting", workshopId: "2685168362", modDir: "BetterSorting", enabled: true, author: "Blindside", version: "1.9.2", description: "Sort container items by name, weight, type and more." },
   { id: "CraftHelper", name: "Craft Helper", workshopId: "2710158931", modDir: "CraftHelper", enabled: true, requires: ["TsarsCommonLibrary"], author: "Tsar", version: "3.1.0", description: "Shows all recipes an item participates in. 一键查看物品相关配方。" },
@@ -89,7 +89,7 @@ type JarSeed = {
 const JAR_SEEDS: JarSeed[] = [
   {
     id: "ZombieBuddy", infoId: "ZombieBuddy", workshopId: 3619862853, packageName: "zombiebuddy",
-    description: "PZ Manager 的 Java 模组加载器。",
+    description: "PZL2 的 Java 模组加载器。",
     patchClasses: ["zombie.GameWindow", "zombie.core.opengl.RenderContext"],
     patchMethods: [{ annotation: "@Inject", methodName: "init" }, { annotation: "@Redirect", methodName: "render" }],
     luaClasses: ["ZombieBuddyLua"],

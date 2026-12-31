@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>查新检索报告 — PZManager 桌面软件启动器与模组管理系统</title>
+<style>
+@page { size: A4 portrait; margin: 18mm 18mm 18mm 18mm; }
+* { box-sizing: border-box; }
+html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+body {
+  font-family: "SimSun", "NSimSun", "宋体", serif;
+  font-size: 12pt; line-height: 1.6; color: #111;
+  margin: 0; background: #fff;
+}
+@media screen {
+  body { background: #d9dde3; }
+  .sheet { max-width: 210mm; margin: 8mm auto; background: #fff; padding: 20mm 19mm;
+           box-shadow: 0 2px 14px rgba(0,0,0,.25); }
+}
+@media print {
+  .sheet { max-width: none; margin: 0; padding: 0; box-shadow: none; }
+  .no-print { display: none !important; }
+}
+
+h1, h2, h3 { font-family: "SimHei", "Microsoft YaHei", "黑体", sans-serif;
+  page-break-after: avoid; break-after: avoid-page; break-inside: avoid; color: #16324f; }
+h2 { font-size: 14pt; margin: 1.25em 0 .5em; padding-left: .5em;
+     border-left: 4px solid #16324f; }
+h3 { font-size: 12pt; margin: 1em 0 .35em; color: #1c3f63; }
+p { margin: .4em 0; text-align: justify; text-indent: 2em; orphans: 3; widows: 3; }
+p.ni { text-indent: 0; }
+
+table { width: 100%; border-collapse: collapse; margin: .5em 0 .9em;
+        font-size: 10pt; line-height: 1.5; page-break-inside: avoid; break-inside: avoid; }
+tr { page-break-inside: avoid; break-inside: avoid; }
+th, td { border: .75pt solid #556; padding: 3pt 5pt; text-align: left; vertical-align: top; }
+th { background: #eef1f5; font-family: "SimHei", "Microsoft YaHei", sans-serif; font-weight: normal; }
+td.c { text-align: center; }
+.small { font-size: 9.5pt; color: #444; }
+.center { text-align: center; text-indent: 0; }
+.pb { page-break-before: always; break-before: page; }
+.fill { display: inline-block; border-bottom: .75pt solid #333; min-width: 38mm; }
+.fill-s { display: inline-block; border-bottom: .75pt solid #333; min-width: 22mm; }
+.mono, code { font-family: Consolas, "Courier New", monospace; font-size: 9.5pt;
+  background: #f2f2f2; padding: 0 3px; word-break: break-all; }
+ul, ol { margin: .35em 0 .6em; padding-left: 2.6em; }
+li { margin: .18em 0; text-align: justify; }
+.url { font-family: Consolas, "Courier New", monospace; font-size: 8.5pt; word-break: break-all; color: #333; }
+
+.t-head { text-align: center; margin-top: 2mm; }
+.t-head .org { font-size: 11pt; font-family: "KaiTi","楷体",serif; color: #333; }
+.t-head .t1 { font-size: 22pt; letter-spacing: 4px; font-family: "SimHei","Microsoft YaHei",sans-serif;
+  color: #16324f; margin: 4mm 0 1mm; }
+.t-head .t2 { font-size: 13pt; font-family: "KaiTi","楷体",serif; margin-bottom: 3mm; }
+.hdrline { width: 100%; border-top: 1.6pt solid #16324f; margin: 2mm 0 5mm; }
+</style>
+</head>
+<body>
+<div class="sheet">
+
+<!-- ==================== 报告头 ==================== -->
+<div class="t-head">
+  <div class="org">内江市青少年科技创新大赛 · 申报材料二</div>
+  <div class="t1">查新检索报告</div>
+  <div class="t2">（申报者自行查新检索）</div>
+  <div class="hdrline"></div>
+</div>
+
+<table style="font-size:11pt">
+  <tr><th style="width:18%">项目名称</th><td>PZManager 桌面软件启动器与模组管理系统</td></tr>
+  <tr><th>项目类别</th><td>计算机科学与信息技术</td></tr>
+  <tr><th>申报者</th><td><span class="fill" style="min-width:44mm"></span>　　学校：<span class="fill" style="min-width:44mm"></span>　年级：<span class="fill-s"></span></td></tr>
+  <tr><th>查新检索人</th><td>申报者本人（指导教师审核）</td></tr>
+  <tr><th>研究起止时间</th><td>2026 年 10 月立项，2026 年 11 月完成本阶段研究</td></tr>
+  <tr><th>本次查新日期</th><td>2026 年 11 月 18 日</td></tr>
+</table>
+
+<h2>一、查新目的与查新点</h2>
+<p>根据大赛通知对申报材料的要求，申报者在作品研究开始前和申报参赛前应对作品选题和研究内容进行查新检索。本次为<b>申报参赛前的内容查新</b>；选题阶段（2026 年 10 月立项前）本人已围绕「Project Zomboid 启动器 / 模组管理工具」做过初步检索并据此确定差异化方向（见第三节）。
+<p class="ni">本项目的查新点（即主张新颖性的三项核心内容）：</p>
+<table>
+  <tr><th style="width:16%">编号</th><th style="width:30%">查新点</th><th>内容要点</th></tr>
+  <tr><td class="c">CP1</td><td>应用内启动进度覆盖层（「看得见」）</td><td>将自研插件注入应用进程，在该应用 OpenGL 渲染路径的「递交画面」必经环节设钩子，于应用窗口内部实时绘制加载进度、内存占用与日志尾部；配合底色垫层消除首帧空窗，进度采用「启动器预数总量 + 应用日志增量计数」双路估算</td></tr>
+  <tr><td class="c">CP2</td><td>游戏目录增量版本引擎（「回得去」）</td><td>自研按内容分块（CDC）的增量存储，为约 11 GB、近 5 万文件的真实游戏目录建立「母文件 + 增量链」的版本管理，只记录变化、指纹校验、一键还原历史版本</td></tr>
+  <tr><td class="c">CP3</td><td>三证据源崩溃诊断（「查得到」）</td><td>退出代码、崩溃转储、日志尾部特征三条相互独立的证据链合议，将笼统的「进程已退出」细分为六类可解释结果，按出错位置反查可疑模组，并提供启动前模组预检</td></tr>
+</table>
+<p>另有一项整合性主张：上述三项能力在「默认不修改应用本体文件」的前提下集成于同一启动器中。</p>
+
+<h2>二、检索范围与方法</h2>
+<h3>2.1 检索词（中英文对照，含同义词与相关词）</h3>
+<table>
+  <tr><th style="width:26%">概念</th><th>中文检索词</th><th>英文检索词</th></tr>
+  <tr><td>对象软件</td><td>僵尸毁灭工程</td><td>Project Zomboid（PZ）</td></tr>
+  <tr><td>启动器 / 模组管理</td><td>启动器、模组管理、模组管理器</td><td>launcher、mod manager、mod loader、tool</td></tr>
+  <tr><td>应用内覆盖层</td><td>覆盖层、游戏内叠加界面</td><td>in-game overlay、DLL injection、OpenGL hook、wglSwapBuffers</td></tr>
+  <tr><td>版本回退</td><td>快照、回滚、版本历史、备份还原</td><td>snapshot、rollback、restore、version history、content-defined chunking、incremental backup</td></tr>
+  <tr><td>崩溃诊断</td><td>崩溃、日志分析、故障排查</td><td>crash、log analyzer、error、diagnosis</td></tr>
+</table>
+<h3>2.2 检索源与检索式</h3>
+<p>本次查新通过联网检索完成，检索日期为 2026 年 11 月 18 日，共执行 8 组检索式，覆盖开源代码托管平台（GitHub）、模组分发社区（Steam 创意工坊、Nexus Mods）、专业维基（pzwiki）、技术问答与开发者社区（Stack Overflow、Reddit、unknowncheats、CSDN）及备份工具官方文档（restic 等）。检索式如下（引号表示短语检索）：</p>
+<table>
+  <tr><th style="width:8%">序号</th><th>检索式</th></tr>
+  <tr><td class="c">S1</td><td><code>Project Zomboid launcher mod manager tool</code></td></tr>
+  <tr><td class="c">S2</td><td><code>僵尸毁灭工程 启动器 模组管理 工具</code></td></tr>
+  <tr><td class="c">S3</td><td><code>ZombieBuddy Project Zomboid mod loader jar</code></td></tr>
+  <tr><td class="c">S4</td><td><code>Project Zomboid crash log analyzer mod error tool</code></td></tr>
+  <tr><td class="c">S5</td><td><code>in-game overlay OpenGL wglSwapBuffers hook DLL injection</code></td></tr>
+  <tr><td class="c">S6</td><td><code>game mod manager snapshot rollback restore version history feature</code></td></tr>
+  <tr><td class="c">S7</td><td><code>游戏模组管理 崩溃诊断 启动器 研究</code>；<code>content-defined chunking incremental backup restore restic borg</code></td></tr>
+  <tr><td class="c">S8</td><td><code>"Project Zomboid" launcher loading overlay injection tool github</code></td></tr>
+</table>
+
+<h2>三、检索结果</h2>
+<p class="ni">从各组检索结果中筛出与查新点相关度较高的公开文献与产品，按主题归类如下（共 18 条，均可按所列网址复核）：</p>
+<table style="page-break-inside:auto; break-inside:auto">
+  <thead><tr><th style="width:7%">编号</th><th style="width:34%">题名 / 名称</th><th style="width:34%">来源与网址</th><th>主题</th></tr></thead>
+  <tbody>
+  <tr><td class="c">1</td><td>Project Zomboid Mod Manager for Windows 11 &amp; 10</td><td class="url">github.com/finalriggerleap/Project-Zomboid-Mod-Manager</td><td>PZ 模组管理器</td></tr>
+  <tr><td class="c">2</td><td>Better Mod Manager?（社区讨论帖）</td><td class="url">reddit.com/r/projectzomboid/comments/1f7y8yh</td><td>PZ 模组管理现状与需求</td></tr>
+  <tr><td class="c">3</td><td>Mod Manager（创意工坊订阅物）</td><td class="url">steamcommunity.com/sharedfiles/filedetails/?id=2694448564</td><td>PZ 模组管理</td></tr>
+  <tr><td class="c">4</td><td>Mod 管理器 [Window/SteamOS]（创意工坊）</td><td class="url">steamcommunity.com/workshop/filedetails/?id=3080950340</td><td>PZ 模组管理</td></tr>
+  <tr><td class="c">5</td><td>Modix（PZ 维基条目）</td><td class="url">pzwiki.net/wiki/Modix</td><td>PZ 模组框架</td></tr>
+  <tr><td class="c">6</td><td>Project Zomboid MO2 Extension</td><td class="url">nexusmods.com/site/mods/693</td><td>通用模组管理器 MO2 的 PZ 扩展</td></tr>
+  <tr><td class="c">7</td><td>ZombieBuddy：Java agent framework for Project Zomboid</td><td class="url">github.com/zed-0xff/ZombieBuddy</td><td>PZ Jar 模组加载框架</td></tr>
+  <tr><td class="c">8</td><td>PZ-Mod-Performance-Suite</td><td class="url">github.com/KodeMannn/PZ-Mod-Performance-Suite</td><td>PZ 模组性能套件</td></tr>
+  <tr><td class="c">9</td><td>Project Zomboid Server Log Analyzer</td><td class="url">tools.supercraft.host/tools/project-zomboid-log-analyzer</td><td>PZ 服务器日志分析</td></tr>
+  <tr><td class="c">10</td><td>Project Zomboid Log Analyzer Tool</td><td class="url">nexusmods.com/projectzomboid/mods/239</td><td>PZ 日志分析</td></tr>
+  <tr><td class="c">11</td><td>How to check error messages / crashes when playing with mods（讨论帖）</td><td class="url">reddit.com/r/projectzomboid/comments/1sivzbk</td><td>PZ 崩溃排查现状</td></tr>
+  <tr><td class="c">12</td><td>dll injection: drawing simple game overlay with OpenGL</td><td class="url">stackoverflow.com/questions/34406076</td><td>覆盖层通用技术</td></tr>
+  <tr><td class="c">13</td><td>ImGui Game Overlays using DLL injection</td><td class="url">werwolv.net/posts/dll_injection/</td><td>覆盖层通用技术</td></tr>
+  <tr><td class="c">14</td><td>MOD 兼容性故障排查终极指南</td><td class="url">blog.csdn.net/gitblog_00189/article/details/155472607</td><td>通用 MOD 崩溃排查</td></tr>
+  <tr><td class="c">15</td><td>Vortex 备份/恢复与回退排序的用户讨论（论坛帖与 Issue）</td><td class="url">forums.nexusmods.com/topic/10003883；github.com/Nexus-Mods/Vortex/issues/2584</td><td>模组管理器版本回退能力缺口</td></tr>
+  <tr><td class="c">16</td><td>Foundation — Introducing Content Defined Chunking (CDC)</td><td class="url">restic.net/blog/2015-09-12/restic-foundation1-cdc/</td><td>CDC 增量备份</td></tr>
+  <tr><td class="c">17</td><td>BorgBackup vs Restic / Kopia vs restic vs Borg vs Duplicacy 对比</td><td class="url">freebsdsoftware.org/blog/borgbackup-vs-restic-freebsd.html；stackharbor.com（知识库）</td><td>通用增量备份工具</td></tr>
+  <tr><td class="c">18</td><td>Steam 创意工坊模组订阅与本地文件管理机制综述（Steam 官方帮助与社区指南）</td><td class="url">steamcommunity.com（官方指南页）</td><td>官方分发机制背景</td></tr>
+  </tbody>
+</table>
+<p class="small ni">注：以上为检索命中结果的节选整理；每条结果均来自对应检索式（第二节 S1–S8）在检索日期当日或此前的公开网页。英文社区帖存在中文译文版本（如 Reddit 自动翻译页），不影响原文献同一性。</p>
+
+<h2>四、对比分析</h2>
+
+<h3>4.1 查新点 CP1（应用内启动进度覆盖层）与检索结果的对比</h3>
+<p>检索结果 1–8 显示，现有 PZ 生态工具集中于「模组安装与管理」和「模组加载框架」两类：模组管理器类（结果 1、3、4、6）不介入应用启动过程；ZombieBuddy 等加载器（结果 7）解决的是 Jar 模组的注入运行，本身不提供启动进度反馈；结果 11 的社区讨论恰恰说明「崩溃与卡死无从判断」仍是普遍痛点。在 PZ 相关检索中未发现「在应用窗口内部实时显示启动加载进度」的同类工具。</p>
+<p>但需要如实指出：结果 12、13 表明「DLL 注入 + 图形 API 递交环节设钩子绘制覆盖层」属于公开的通用技术（Discord、游戏硬件浮窗等即采用同类思路，本项目研究报告参考文献亦已注明）。故 CP1 的新颖性不在 Hook 方法本身，而在于：将该技术应用于 OpenGL 渲染路径的 PZ（DirectX 之外的「少数派路线」，通用覆盖层方案不直接适用）；以底色垫层消除「窗口出现至首帧递交」的 9～40 秒空窗；进度采用「启动器预数总量 + 应用日志增量计数」双路估算（实测误差 0.5%）；以及「失败静默退出、心跳自毁」的安全护栏设计。</p>
+
+<h3>4.2 查新点 CP2（游戏目录增量版本引擎）与检索结果的对比</h3>
+<p>检索结果 16、17 表明 CDC 分块与增量去重是备份领域（restic、BorgBackup 等）的成熟公开算法；结果 15 表明主流模组管理器（Vortex）不提供游戏目录级别的版本快照与回退，用户的回退需求只能靠手工全量备份满足。未发现将 CDC 增量存储应用于 PZ 游戏目录、并与模组管理联动（版本链、指纹校验、一键还原、还原前逐文件核对）的同类工具。故 CP2 的新颖性在于算法面向具体场景的工程化集成：以「母文件 + 增量链」管理约 11 GB、近 5 万文件的真实游戏目录，一次版本升级仅记录数千文件的差异，数秒完成比对。</p>
+
+<h3>4.3 查新点 CP3（三证据源崩溃诊断）与检索结果的对比</h3>
+<p>检索结果 9、10、14 为日志分析类工具，其共同局限是：面向服务器日志或单一日志文件的静态规则匹配，不感知进程生命周期，无法利用退出代码与崩溃转储两类现场证据，也不能把崩溃定位到具体模组并给出禁用建议。未发现「退出代码 + 崩溃转储 + 日志尾部特征」三证据源合议分类、按出错位置反查可疑模组、并支持启动前模组预检的同类客户端工具。CP3 的新颖性在于证据组合与归因方式。</p>
+
+<h3>4.4 整体方案对比</h3>
+<p>经上述检索与对比，在检索范围内：（a）PZ 生态内现有公开工具均为单一功能定位（模组管理、模组加载或日志分析），未发现同时具备 CP1–CP3 三项能力并集成于同一启动器的相同方案；（b）Minecraft 生态启动器（如 PCL2、SJMCL）形态成熟但均不能管理 PZ；（c）CP1、CP2 所依赖的底层技术（图形 API Hook、CDC 增量备份）均为公开已有方法，本项目属于面向特定对象的<b>集成与应用创新</b>，而非方法学上的首创，报告中亦按此口径如实表述。</p>
+
+<h2>五、查新结论</h2>
+<p class="ni">基于本次检索与对比分析，得出如下结论：</p>
+<ol>
+  <li>「在默认不修改应用本体的前提下，将应用内启动进度覆盖层、游戏目录增量版本引擎、三证据源崩溃诊断三项能力集成于同一 PZ 启动器」的整体方案，在检索范围内<b>未见与本项目相同的公开文献与产品报道</b>；</li>
+  <li>构成该方案的单项关键技术（DLL 注入与图形 API Hook 覆盖层、CDC 内容定义分块增量存储、基于日志特征的规则匹配）均为<b>公开已有技术</b>，本项目的贡献在于面向 Project Zomboid 这一特定对象的应用改造与工程集成，并保有可复核的实测数据（120/120 帧接管、进度误差 0.5%、49,445 文件/11.1 GB 目录的增量捕获实例等）；</li>
+  <li>选题阶段（2026 年 10 月立项前）的初步检索未发现同类整合方案，与本次内容查新结论一致，选题成立。</li>
+</ol>
+
+<h2>六、局限与说明</h2>
+<ul>
+  <li>本报告为<b>申报者自行完成的查新检索报告</b>，检索渠道为公开网络资源；未进入中国知网（CNKI）、万方等限定学术数据库（受账号条件限制），亦未覆盖非公开渠道。检索式与命中结果均已列明，可供复核；</li>
+  <li>网络检索结果随时间变化，本报告反映检索日期（2026 年 11 月 18 日）当日可见的公开信息；</li>
+  <li>若赛区要求由具备资质的科技查新机构出具《科技查新报告》，须另行委托办理（一般需提前 1–2 周），本报告可作为办理时的检索线索与自查依据。</li>
+</ul>
+
+<table style="margin-top:8mm; font-size:11pt">
+  <tr><th style="width:22%">查新检索人签字</th><td style="height:12mm"></td></tr>
+  <tr><th>指导教师意见</th><td style="height:16mm"></td></tr>
+  <tr><th>学校（公章）</th><td style="height:16mm"></td></tr>
+</table>
+<p class="small ni center" style="margin-top:4mm">报告生成日期：2026 年 11 月 18 日 · 检索渠道与检索式见第二节 · 全部命中结果可按所列网址复核</p>
+
+</div><!-- /sheet -->
+</body>
+</html>

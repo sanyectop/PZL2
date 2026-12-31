@@ -364,7 +364,7 @@ export function recordStartup(ms: number): void {
 }
 
 export const logLines: string[] = [
-  `[${new Date(Date.now() - 3600_000).toISOString()}] [info] PZ Manager 启动（演示环境）`,
+  `[${new Date(Date.now() - 3600_000).toISOString()}] [info] PZL2 启动（演示环境）`,
   `[${new Date(Date.now() - 3590_000).toISOString()}] [info] 检测到 Steam 账号：${PERSONA_NAME} (${STEAM_ID})`,
   `[${new Date(Date.now() - 3580_000).toISOString()}] [info] 游戏目录：${INSTALL_PATH}`,
   `[${new Date(Date.now() - 3570_000).toISOString()}] [info] 已加载 ${luaMods.length} 个 Lua 模组，${jarMods.length} 个 Java 模组`,

@@ -1,0 +1,170 @@
+import { useEffect, useState } from "react";
+import type { CSSProperties } from "react";
+import { invoke } from "@tauri-apps/api/core";
+import "./NewLaunchScreen.css";
+
+/** 与 Rust 侧 `new_launch_screen::NewLaunchScreenState` 对应（camelCase）。 */
+type NewLaunchScreenState = {
+  active: boolean;
+  prewarmed: boolean;
+  phase: string;
+  progress: number;
+  hasProgress: boolean;
+  lines: string[];
+  elapsedMs: number;
+  background: string;
+  pid: number | null;
+  statusAgeMs: number;
+};
+
+const INITIAL_STATE: NewLaunchScreenState = {
+  active: false,
+  prewarmed: false,
+  phase: "准备中",
+  progress: 0,
+  hasProgress: false,
+  lines: [],
+  elapsedMs: 0,
+  background: "#FF0000",
+  pid: null,
+  statusAgeMs: Number.MAX_SAFE_INTEGER,
+};
+
+function formatElapsed(ms: number): string {
+  const totalSeconds = Math.max(0, ms) / 1000;
+  const minutes = Math.floor(totalSeconds / 60);
+  const seconds = totalSeconds - minutes * 60;
+  return `${String(minutes).padStart(2, "0")}:${seconds.toFixed(1).padStart(4, "0")}`;
+}
+
+/**
+ * 「新启动界面（实验性）」的后台 HTML 页面。
+ *
+ * 由 `new_launch_screen.rs` 在一个屏幕外的 WebView2 窗口里加载
+ * （`index.html?overlay=loading`），画面经 DWM 缩略图合成到游戏窗口客户区。
+ * 这里只负责把状态文件里的阶段/进度/控制台行渲染成带动画的页面。
+ */
+export default function NewLaunchScreen() {
+  const [state, setState] = useState<NewLaunchScreenState>(INITIAL_STATE);
+  const [backendError, setBackendError] = useState<string | null>(null);
+
+  useEffect(() => {
+    // 可行性验证：后台 HTML 页真正加载/渲染成功时在 launcher.log 里留一条记录。
+    void invoke("log_frontend_message", {
+      level: "info",
+      message: "[新启动界面] 后台 WebView2 HTML 页已渲染",
+    }).catch(() => {});
+
+    let active = true;
+    let inFlight = false;
+
+    const poll = async () => {
+      if (!active || inFlight) {
+        return;
+      }
+      inFlight = true;
+      try {
+        const next = await invoke<NewLaunchScreenState>("get_new_launch_screen_state");
+        if (active) {
+          setState(next);
+          setBackendError(null);
+        }
+      } catch (error: unknown) {
+        if (active) {
+          setBackendError(error instanceof Error ? error.message : String(error));
+        }
+      } finally {
+        inFlight = false;
+      }
+    };
+
+    void poll();
+    const timer = window.setInterval(() => void poll(), 100);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, []);
+
+  const percent = Math.round(state.progress * 100);
+
+  return (
+    <div
+      className="nls-root"
+      data-active={state.active ? "true" : "false"}
+      style={{ "--nls-accent": state.background } as CSSProperties}
+    >
+      <div className="nls-aurora" aria-hidden="true" />
+      <div className="nls-grid" aria-hidden="true" />
+
+      <header className="nls-header">
+        <div className="nls-badge">
+          <span className="nls-badge-dot" />
+          DWM THUMBNAIL · 实验性新启动界面
+        </div>
+        <div className="nls-brand">
+          <span className="nls-brand-strong">PZL2</span>
+          <span className="nls-brand-soft">Plain Zomboid Launcher 2</span>
+        </div>
+      </header>
+
+      <main className="nls-main">
+        <div className="nls-emblem" aria-hidden="true">
+          <div className="nls-emblem-ring" />
+          <div className="nls-emblem-square" />
+          <div className="nls-emblem-core" />
+        </div>
+
+        <div className="nls-phase">{state.phase}</div>
+        <div className="nls-subphase">
+          {state.hasProgress
+            ? `ZombieBuddy 注入进度 ${percent}%`
+            : state.prewarmed && !state.active
+              ? "后台 HTML 已预启动，等待游戏进程…"
+              : "等待 ZombieBuddy 输出进度…"}
+        </div>
+
+        <div className="nls-progress" data-indeterminate={state.hasProgress ? "false" : "true"}>
+          <div
+            className="nls-progress-fill"
+            style={
+              state.hasProgress ? { width: `${Math.max(2, percent)}%` } : undefined
+            }
+          />
+        </div>
+      </main>
+
+      <section className="nls-console" aria-label="控制台输出">
+        <div className="nls-console-title">CONSOLE</div>
+        {state.lines.length === 0 ? (
+          <div className="nls-console-empty">等待游戏控制台输出…</div>
+        ) : (
+          state.lines.map((line, index) => (
+            <div
+              className="nls-console-line"
+              data-latest={index === state.lines.length - 1 ? "true" : "false"}
+              key={`${index}-${line}`}
+            >
+              {line}
+            </div>
+          ))
+        )}
+      </section>
+
+      <footer className="nls-footer">
+        <span>已用时 {formatElapsed(state.elapsedMs)}</span>
+        <span>{state.pid ? `游戏 PID ${state.pid}` : "等待游戏进程"}</span>
+        <span>背景色 {state.background}</span>
+        <span className="nls-footer-right">
+          {backendError
+            ? `状态读取失败：${backendError}`
+            : state.active
+              ? "后台 WebView2 渲染中 · DWM 缩略图合成"
+              : state.prewarmed
+                ? "后台已预启动 · 等待游戏进程"
+                : "等待覆盖层会话"}
+        </span>
+      </footer>
+    </div>
+  );
+}

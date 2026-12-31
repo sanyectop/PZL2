@@ -58,7 +58,8 @@ test("bitblt gate uses a recency window, not a one-shot flag", () => {
   assert.match(overlayUi, /pub fn swap_recently\(window_ms: u64\) -> bool/);
   assert.match(overlayUi, /static LAST_SWAP_MS: AtomicU64/);
   // note_swap 必须记录时间戳，而不只是累加计数。
-  const noteStart = overlayUi.indexOf("pub fn note_swap()");
+  // （`hdc` 参数是后来加的：界面线程用它反查尚未显示的游戏窗口，赶在早帧前把界面图做好。）
+  const noteStart = overlayUi.indexOf("pub fn note_swap(hdc: usize)");
   assert.ok(noteStart > 0, "找不到 note_swap");
   assert.match(
     overlayUi.slice(noteStart, noteStart + 400),

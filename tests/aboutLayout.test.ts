@@ -14,7 +14,7 @@ test("官方网站和项目仓库排在作者下方", () => {
   const author = about.indexOf(">作者<");
   const website = about.indexOf(">官方网站<");
   const repository = about.indexOf(">项目仓库<");
-  const version = about.indexOf(">PZMANAGER<");
+  const version = about.indexOf(">PZL2<");
 
   assert.ok(author >= 0, "missing 作者 section");
   assert.ok(website > author, "官方网站 should follow 作者");
@@ -26,7 +26,7 @@ test("两个链接各出现一次并指向预期地址", () => {
   assert.equal(about.match(/>官方网站</g)?.length, 1);
   assert.equal(about.match(/>项目仓库</g)?.length, 1);
   assert.match(about, /https:\/\/pzm\.sanyec\.top/);
-  assert.match(about, /https:\/\/github\.com\/sanyectop\/pzmanager-main/);
+  assert.match(about, /https:\/\/github\.com\/sanyectop\/PZL2/);
 });
 
 test("开源项目参考排在关于页最底部，并附上三个项目的图标", () => {

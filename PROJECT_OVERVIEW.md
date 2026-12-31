@@ -1,4 +1,4 @@
-# pzmanager 项目文档：功能全景与技术细节
+# PZL2 项目文档：功能全景与技术细节
 
 > **快照时间：2026-10-20**。本文按工作区当前代码重写，不是设计稿；数字（行数、命令数、测试数）都取自当前文件。
 >
@@ -12,7 +12,7 @@
 
 ## 摘要
 
-pzmanager 是 **Project Zomboid（僵尸毁灭工程）的 Windows 桌面启动器 + 模组管理器**。它不修改游戏本体，
+PZL2（Plain Zomboid Launcher 2）是 **Project Zomboid（僵尸毁灭工程）的 Windows 桌面启动器 + 模组管理器**。它不修改游戏本体，
 而是把玩家在启动前后必须手工完成的事情收进一个界面：找 Steam 与游戏目录、配内存与启动参数、管理
 Lua/JAR 模组、订阅与浏览创意工坊、下载光影包、翻译开发者新闻，以及**在游戏窗口内部绘制加载进度**。
 
@@ -20,7 +20,7 @@ Lua/JAR 模组、订阅与浏览创意工坊、下载光影包、翻译开发者
 | --- | --- |
 | 形态 | Tauri 2 桌面应用（WebView2 + Rust），无边框自绘标题栏，单窗口 840×560 |
 | 前端 | React 19 + TypeScript ~6 + Chakra UI 3 + Emotion + FontAwesome 7，Vite 8 |
-| 后端 | Rust 2021（`src-tauri`），141 个 Tauri 命令、13 类事件 |
+| 后端 | Rust 2021（`src-tauri`），141 个 Tauri 命令、14 类事件 |
 | 注入器 | 独立 cdylib `pz_overlay`（`overlay-dll`），MinHook + OpenGL + GDI + JVMTI |
 | 平台 | 仅 Windows x64（游戏、启动器、DLL 必须同为 64 位） |
 | 规模 | 主要手写文件约 **7 万行**（见 §4.3），Rust 测试 **330 条**（src-tauri 299 + overlay-dll 24 + overlay-core 7），前端契约测试 **348 条**（75 个文件） |
@@ -67,14 +67,14 @@ Lua/JAR 模组、订阅与浏览创意工坊、下载光影包、翻译开发者
 ### 2.1 一级导航与能力地图
 
 ```text
-pzmanager
+PZL2
 ├─ 启动          账户 / 内存 / 启动参数 / 背景 / 启动·停止 / 覆盖层会话 / 启动时长
 ├─ 游戏管理      版本页（versions）六个分段：概览（game）/ 模组版本（mods）/ 历史版本（history）/
 │                支持库（support：路径探测 / ZombieBuddy / PZ Optimization / Viewpoint 3D）/
 │                光影包（shaderpacks：ZIP 导入、删除、图标与搜索词）/ 截图（shots：预览与复制）
 ├─ 资源中心      创意工坊 / 光影下载 / 开发者新闻
 ├─ 模组管理      Lua 模组 / JAR 模组 / 模组预设
-├─ 设置          关于 / 通用 / 百宝箱 / 日志 / 模组加载器 / 启动
+├─ 设置          关于 / 通用 / 百宝箱 / 模组加载器 / 启动
 └─ 任务中心      标题栏右侧，光影下载 + 版本保存/还原等后台任务；任务落盘 tasks.json，启动恢复历史（退出时在跑的标为中断）
 ```
 
@@ -103,17 +103,18 @@ pzmanager
 | Lua 模组管理 | 模组管理 › Lua | 稳定 | 排序、依赖前置、批量启停 |
 | JAR 模组管理 | 模组管理 › JAR | 稳定（需 ZombieBuddy） | 注解扫描、审批、冲突分级 |
 | 模组预设 | 模组管理侧栏 | 稳定 | Lua 顺序 + JAR 启停快照 |
+| 模组安全扫描 | 设置 › 实验性功能 | **实验性** | 静态体检：文件结构 / JAR 字节码 / Lua 启发式 + 基线对比，只读本地文件 |
 | 覆盖层加载界面 | 自动（启动游戏）/ 设置 › 百宝箱 › 控制台 | 稳定 | 注入 + Hook + 窗口内绘制 |
 | 内存清理 | 设置 › 启动 | 稳定 | 静默阈值 + 启动时一次 |
 | 极速启动（JVMTI） | 设置 › 启动 | **实验性** | 链路已打通，游戏内仍有已知崩溃风险，见 §5.4 |
-| 自定义/工坊背景 | 启动设置弹层 | 稳定 | 内置图、导入图、工坊 `title*.png` 四宫格拼接 |
+| 自定义/工坊背景 | 设置 › 启动 | 稳定 | 内置图、导入图、工坊 `title*.png` 四宫格拼接 |
 
 ### 2.3 三条典型使用路径
 
 **首次使用**：启动 → 自动探测（找不到就提示）→ 支持库确认路径 → 设置 › 模组加载器安装 ZombieBuddy
 → 模组管理 › JAR 刷新列表并审批 → 启动游戏。
 
-**日常启动**：启动页确认账户与内存 → 点「启动游戏」→ 游戏窗口出现后自动注入覆盖层 → 看到
+**日常启动**：启动页确认账户 → 点「启动游戏」→ 游戏窗口出现后自动注入覆盖层 → 看到
 `[ZB]` 阶段与 advice 进度 → 进入主菜单后覆盖层自动消失 → 启动时长显示在按钮下方。
 
 **模组调试**：模组管理 › Lua 调顺序/依赖 → JAR 页看冲突分析 → 保存为预设 → 换预设一键切换 →
@@ -128,7 +129,7 @@ pzmanager
 **账户面板**：显示 Steam 头像回退、Persona 名与账户名。账户名可点击隐藏/显示（用两条短横线遮挡），
 状态持久化到 `settings.json` 的 `steamAccountHidden`。
 
-**游戏内存滑块**：
+**游戏内存滑块**（设置 › 启动）：
 - 范围 `[1024 MB, 系统物理内存]`，步进 512 MB；拖动时本地即时更新，**250 ms 防抖**后写盘；
 - 8 GB 标为「推荐」、16 GB 标为「参考线」；超过 16 GB 显示不稳定警告；
 - 后端 `validate_memory_limit_mb` 再次校验（不能为 0、不能超过物理内存），防止前端被绕过。
@@ -141,7 +142,8 @@ pzmanager
 - 检测到窗口就绪后，「启动游戏」左滑、「停止游戏进程」划入（300–320 ms）；
 - 游戏自行退出时按钮复位（[src/gameProcess.ts](src/gameProcess.ts) 的 `shouldResetGameWindow()` 对账）。
 
-**启动设置弹层**：内存滑块 + 背景选择（内置、导入的自定义图、创意工坊背景）。选中工坊背景时，
+**启动设置入口**：启动卡右上角的齿轮按钮直接跳到 设置 › 启动；背景选择（内置、导入的自定义图、
+创意工坊背景）、游戏内存等启动相关选项都在那一页（原启动设置弹层已删除）。选中工坊背景时，
 左下角出现可折叠的「创意工坊背景」信息胶囊，显示模组名与 Workshop ID。
 
 **启动时长**：右下角显示「本次启动 xx.x s」并在有上次记录时显示对比。计时从检测到游戏窗口开始，
@@ -291,8 +293,8 @@ Steam 唤不起来时回退 https；本地模组没有工坊 ID，该项置灰�
 
 ### 3.7 设置
 
-设置页同样是「左侧分类 + 右侧正文」，分类为 关于 / 通用 / 百宝箱 / 日志 / 模组加载器 / 启动，共用一个滚动容器。
-翻译器、下载器、控制台收在「百宝箱」分类里（见 §3.8）。
+设置页同样是「左侧分类 + 右侧正文」，分类为 关于 / 通用 / 百宝箱 / 模组加载器 / 启动，共用一个滚动容器。
+翻译器、下载器、控制台、启动器日志收在「百宝箱」分类里（见 §3.8）。
 
 #### 3.7.1 通用
 
@@ -335,9 +337,9 @@ Steam 唤不起来时回退 https；本地模组没有工坊 ID，该项置灰�
 
 ### 3.8 百宝箱
 
-设置 › 设置分类 里的一页，把原来分散的三个工具并到一起：翻译器、下载器、控制台。
+设置 › 设置分类 里的一页，把原来分散的四个工具并到一起：翻译器、下载器、控制台、启动器日志。
 正文是**单列全宽卡片**——`.pz-toolbox-page { max-width: none }` + `.pz-toolbox-grid` 纵向 flex
-（`gap: .9rem`），三张卡片各占满设置正文宽度；卡片里的原设置面板去掉自带卡面与内边距，
+（`gap: .9rem`），四张卡片各占满设置正文宽度；卡片里的原设置面板去掉自带卡面与内边距，
 避免「卡片套卡片」。
 
 #### 3.8.1 翻译器
@@ -360,6 +362,13 @@ Steam 唤不起来时回退 https；本地模组没有工坊 ID，该项置灰�
 
 自定义下载：URL、可选文件名（留空从链接提取）、保存目录、并行线程 1–16；
 「开始下载」同样加入全局任务中心（不阻塞当前页面），「保存设置」写入 `settings.json`。
+
+#### 3.8.4 启动器日志
+
+原「设置 › 日志」页并入这里。展示 `launcher.log` 的路径、大小与末尾 256 KB 内容，
+记录启动器启动、游戏检测/启动、版本操作、PZ Optimization 安装卸载以及前端错误。
+时间使用 UTC（行尾 Z）；日志只保存在本机，提交反馈时会一并上传最近一次启动的日志。
+「刷新」「复制」「打开日志文件夹」「清空日志」与日志正文都在卡片内，进入百宝箱时自动读取一次。
 
 ### 3.9 外壳与交互
 
@@ -412,7 +421,7 @@ Steam 唤不起来时回退 https；本地模组没有工坊 ID，该项置灰�
 
 ```text
 ┌──────────────────────────────────────┐
-│ pzmanager.exe（WebView2 + Rust）      │◄──────── invoke / emit ────────► React
+│ PZL2.exe（WebView2 + Rust）           │◄──────── invoke / emit ────────► React
 │  · Steam/VDF 解析、配置改写           │
 │  · 工坊/资源/新闻 HTTP                │
 │  · overlay_session 会话线程           │
@@ -468,7 +477,7 @@ Steam 唤不起来时回退 https；本地模组没有工坊 ID，该项置灰�
 | `jar_mods.rs` | JAR 扫描、状态文件、ZombieBuddy 决策、模组预设 | — |
 | `support.rs` | ZombieBuddy / PZ Optimization / Viewpoint 3D | — |
 | `fast_launch.rs` | 极速启动预扫描缓存与启动配置备份 | — |
-| `auto_join.rs` | 自动加入服务器：钩子 Lua 安装、一次性配置读写与清理 | 见 [docs/auto-join.md](docs/auto-join.md) |
+| `auto_join.rs` | 自动加入服务器：钩子 Lua 安装、启动标记生成与清理 | 见 [docs/auto-join.md](docs/auto-join.md) |
 | `game_options.rs` | 游戏设置 `options.ini` 的解析与行级修改（写前备份） | 运行中只读 |
 | `task_store.rs` | 任务中心落盘：tasks.json 不透明 JSON 读写（裁剪 200 条、原子写） | 模型由前端持有 |
 | `steam_relay.rs` | Steam 请求的中转（镜像）源管理：工坊/详情/新闻三端点按模式切换直连与中转 | 设置 › Steam 网络加速 |
@@ -514,7 +523,7 @@ Steam 唤不起来时回退 https；本地模组没有工坊 ID，该项置灰�
 | 错误 | 后端 `Err(String)` 原样抛出；前端统一转 `Error` 后交给 Toast |
 | 二进制 | `tauri::ipc::Response` 返回字节，前端转 Blob |
 | 长任务 | 返回 `scanId` / `downloadId`，进度用事件推送 |
-| 事件 | 13 类：`overlay-session`（`phase` 会取 `game-exited` 等值）、`overlay-zb-progress`、`overlay-reject-warning`、`startup-timing`、`jar-mod-scan-update`、`workshop-background-scan-update`、`shader-download-progress`、`memory-cleaned`、`version-progress`、`version-restore-pzopt-warning`、`version-verified`、`mod-version-progress`、`mod-version-verified` |
+| 事件 | 14 类：`overlay-session`（`phase` 会取 `game-exited` 等值）、`overlay-zb-progress`、`overlay-reject-warning`、`launch-progress`、`startup-timing`、`jar-mod-scan-update`、`workshop-background-scan-update`、`shader-download-progress`、`memory-cleaned`、`version-progress`、`version-restore-pzopt-warning`、`version-verified`、`mod-version-progress`、`mod-version-verified` |
 | 注册 | 141 条命令集中在 `lib.rs` 的 `generate_handler!`，新增命令必须同时改这里与前端调用 |
 
 完整命令清单见附录 B。
@@ -787,7 +796,7 @@ ProjectZomboid64.json vmArgs[0] = -agentpath:<pz_overlay.dll>
 
 | 路径 | 写入者 | 读取者 | 说明 |
 | --- | --- | --- | --- |
-| `%USERPROFILE%\Zomboid\console.txt` | 游戏 / 启动器 | 启动器 tail | `[ZB]` 进度与完成标记的唯一来源；启动器只追加 `[PZManager]` 记录 |
+| `%USERPROFILE%\Zomboid\console.txt` | 游戏 / 启动器 | 启动器 tail | `[ZB]` 进度与完成标记的唯一来源；启动器只追加 `[PZL2]` 记录 |
 | `...\mods\default.txt` | 游戏 / 启动器 | 启动器 | Lua 启用列表与顺序；只替换 `mods{}` 块 |
 | `...\viewpoint-shaderpacks\` | 启动器 | 启动器 | 光影包托管目录（下载与导入都落这里） |
 | `...\.pzmanager\settings.json` | 启动器 | 启动器 | 内存、背景、开发模式、账户隐藏、翻译语言、对比度、加载器方案、极速启动、内存清理、下载器设置 |
@@ -1081,7 +1090,8 @@ MSVC 工具链（覆盖层 DLL 的 MinHook C 源码需要 `cl.exe`）。
 | --- | --- |
 | `overlay-session` | `phase/message/pid/processName/zbLines/elapsedMs`（`phase` 会取 `game-exited` 等） |
 | `overlay-zb-progress` | `zbLines/phase/lastLine/elapsedMs` |
-| `overlay-reject-warning` | `string[]`：被游戏拒绝加载的模组 ID 列表 |
+| `overlay-reject-warning` | `{ rejectedMods: string[], blockedJavaMods: { name, reason }[], missingMods: string[] }`：游戏按版本/依赖检查拒绝的模组、Java 部分被 ZombieBuddy 拒绝的模组、启用了但本机找不到的模组；启动器自己禁用的（mod.info.disabled）不在其中，只记 launcher.log |
+| `launch-progress` | `{ stage, message }`：`launch_project_zomboid` 每做一步发一次（`stage` 见 `lib.rs` 的 `LAUNCH_PROGRESS_STAGES`），前端映射到启动卡片上的 4 阶段进度条（`src/gameProcess.ts` 的 `launchStageFor` / `mergeLaunchProgress`） |
 | `startup-timing` | `lastMs/previousMs` |
 | `jar-mod-scan-update` | `scanId/status/scanned/total/item/error` |
 | `workshop-background-scan-update` | 同上结构 |

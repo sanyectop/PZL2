@@ -69,8 +69,8 @@ export async function workshopItemDetail(args: { id?: string; language?: string 
       `${item.title} 是一个 Project Zomboid 社区模组，作者 ${item.creatorName}。分类：${item.tags.join("、")}。`,
     ],
     [
-      "Installation: subscribe on the Steam Workshop, then enable the mod in PZ Manager. Requires the latest stable build.",
-      "安装方法：在 Steam 创意工坊订阅，然后在 PZ Manager 中启用。需要最新稳定版游戏。",
+      "Installation: subscribe on the Steam Workshop, then enable the mod in PZL2. Requires the latest stable build.",
+      "安装方法：在 Steam 创意工坊订阅，然后在 PZL2 中启用。需要最新稳定版游戏。",
     ],
     [
       "Please report bugs in the comments section. Compatibility with other mods may vary; load order matters for framework mods.",
@@ -230,6 +230,70 @@ export async function fetchUpRecommendations(): Promise<unknown> {
   return recommendFeed;
 }
 
+/* ---------- 启动器公告 ---------- */
+
+export async function fetchLauncherAnnouncements(): Promise<unknown> {
+  await delay(240);
+  // 演示内置与 update-api/api/announce.json 同步的更新日志摘要（多条 → 跑马灯）。
+  return {
+    version: 1,
+    updatedAt: "2026-12-31",
+    enabled: true,
+    announcements: [
+      {
+        id: "changelog-1.8.261206-highlights",
+        segments: [
+          {
+            type: "icon",
+            text: "",
+            color: null,
+            src: null,
+            svg: "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path fill='#FFD166' d='M12 1.8l2.3 6.5 6.9 1.9-5.9 4 2.6 6.7L12 16.3l-5.9 4.6 2.6-6.7-5.9-4 6.9-1.9z'/><circle cx='20' cy='4' r='1.4' fill='#FF8A8A'/><circle cx='4.2' cy='4.6' r='1' fill='#74B9FF'/></svg>",
+            alt: "更新摘要",
+          },
+          { type: "text", text: "PZL2 1.8.261206 更新摘要：", color: "red", src: null, svg: null, alt: null },
+          { type: "text", text: "启动进度改为四段式可视化，品牌全面更名为 ", color: null, src: null, svg: null, alt: null },
+          { type: "text", text: "PZL2", color: "yellow", src: null, svg: null, alt: null },
+          { type: "text", text: "，新增", color: null, src: null, svg: null, alt: null },
+          { type: "text", text: "自定义游戏路径", color: "blue", src: null, svg: null, alt: null },
+          { type: "text", text: "与启动页账户自定义。", color: null, src: null, svg: null, alt: null },
+        ],
+      },
+      {
+        id: "changelog-1.8.261206-recommend",
+        segments: [
+          {
+            type: "icon",
+            text: "",
+            color: null,
+            src: null,
+            svg: "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path fill='#74B9FF' d='M12 2l1.8 5.2L19 9l-5.2 1.8L12 16l-1.8-5.2L5 9l5.2-1.8z'/><path fill='#FFD166' d='M18.5 14l.9 2.6 2.6.9-2.6.9-.9 2.6-.9-2.6-2.6-.9 2.6-.9z'/></svg>",
+            alt: "推荐",
+          },
+          { type: "text", text: "资源中心新增 ", color: null, src: null, svg: null, alt: null },
+          { type: "text", text: "「UP 推荐」", color: "blue", src: null, svg: null, alt: null },
+          { type: "text", text: " 页面：顶部推广位、GitHub 工具与 B 站视频精选每 5 秒轮播；广告只出现在推荐页，可在设置中关闭。", color: null, src: null, svg: null, alt: null },
+        ],
+      },
+      {
+        id: "changelog-1.8.261206-fixes",
+        segments: [
+          {
+            type: "icon",
+            text: "",
+            color: null,
+            src: null,
+            svg: "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path fill='#FF8A8A' d='M13.2 2.4l1.9 4.4 4.4 1.9-4.4 1.9-1.9 4.4-1.9-4.4-4.4-1.9 4.4-1.9z'/><circle cx='18' cy='18' r='2.2' fill='#FFD166'/></svg>",
+            alt: "修复",
+          },
+          { type: "text", text: "修复与优化：", color: "yellow", src: null, svg: null, alt: null },
+          { type: "text", text: "独占全屏加载红屏、Java 模组拒绝提示不准、ZombieBuddy「未安装」误报与启动超时诊断；官网同步新增夸克网盘与在线 demo。", color: null, src: null, svg: null, alt: null },
+        ],
+      },
+    ],
+  };
+}
+
 
 /* ---------- 版本库 ---------- */
 
@@ -315,6 +379,7 @@ export const contentCommands: Record<string, (args: Record<string, unknown>) => 
   fetch_developer_news: fetchDeveloperNews,
   translate_developer_news_batch: translateNewsBatch,
   fetch_up_recommendations: fetchUpRecommendations,
+  fetch_launcher_announcements: fetchLauncherAnnouncements,
 
   get_version_status: async () => {
     await delay(200 + Math.random() * 200);

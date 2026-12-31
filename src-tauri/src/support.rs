@@ -269,32 +269,41 @@ pub(crate) fn zombie_buddy_status(
             missing_components.push("ZombieBuddy.jar".to_string());
         }
 
-        let json_ready = fs::read_to_string(game_path.join("ProjectZomboid64.json"))
-            .map(|content| json_launcher_has_agent(&content))
+        let json_content = fs::read_to_string(game_path.join("ProjectZomboid64.json"));
+        let json_has_agent = json_content
+            .as_ref()
+            .map(|content| json_launcher_has_agent(content))
             .unwrap_or(false);
-        if !json_ready {
-            missing_components.push("ProjectZomboid64.json".to_string());
-        }
 
         let batch_ready = fs::read_to_string(game_path.join("ProjectZomboid64.bat"))
             .map(|content| batch_has_agent(&content))
             .unwrap_or(false);
+
+        // 自定义游戏路径（离线启动）下不经过 Steam，没有启动项可写，
+        // 此时只要求 JSON / BAT 里的 agent 就绪。
+        let steam_supplies_agent = steam_required
+            && !steam_configs.is_empty()
+            && steam_configs.iter().all(|path| {
+                fs::read_to_string(path)
+                    .map(|content| steam_config_has_both(&content))
+                    .unwrap_or(false)
+            });
+
+        // Steam 启动（ProjectZomboid64.exe）会把 Steam LaunchOptions 和 JSON 的 vmArgs 合在一起
+        // 交给 JVM，agent 在哪一边都能加载。PZO（工坊 3787481250）等优化器安装时会重写 JSON，
+        // 并在 LaunchOptions 已带 agent 时把它从 vmArgs 里删掉——此时加载器实际可用，
+        // 只是 JSON 不再是它的载体。文件本身仍须存在：游戏的 exe 靠它拿 classpath / 主类。
+        // 2026-12-24 用户反馈：装完 PZO 后 JAR 模组照常生效，JAR 模组管理却显示「未安装」。
+        if !json_has_agent && !(json_content.is_ok() && steam_supplies_agent) {
+            missing_components.push("ProjectZomboid64.json".to_string());
+        }
+
         if !batch_ready {
             missing_components.push("ProjectZomboid64.bat".to_string());
         }
 
-        // 自定义游戏路径（离线启动）下不经过 Steam，没有启动项可写，
-        // 此时只要求 JSON / BAT 里的 agent 就绪。
-        if steam_required {
-            let steam_ready = !steam_configs.is_empty()
-                && steam_configs.iter().all(|path| {
-                    fs::read_to_string(path)
-                        .map(|content| steam_config_has_both(&content))
-                        .unwrap_or(false)
-                });
-            if !steam_ready {
-                missing_components.push("Steam LaunchOptions".to_string());
-            }
+        if steam_required && !steam_supplies_agent {
+            missing_components.push("Steam LaunchOptions".to_string());
         }
     } else {
         missing_components.push("Project Zomboid 安装目录".to_string());

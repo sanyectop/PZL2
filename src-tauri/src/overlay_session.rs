@@ -86,9 +86,44 @@ pub struct StartupTiming {
 /// 启动时长事件：每次移除覆盖层（发停止事件）时发一次。
 pub const STARTUP_EVENT: &str = "startup-timing";
 
-/// 「有模组被拒绝加载」事件：载荷是被拒模组 id 列表（见
-/// `collect_rejected_mods`），前端弹确认框列出清单。
+/// 「有模组没加载」事件：载荷是 [`RejectWarning`]（见 `collect_rejected_mods`），
+/// 前端按三类分段弹确认框。
 pub const REJECT_WARNING_EVENT: &str = "overlay-reject-warning";
+
+/// 加载完成后的「谁没加载」报告。Lua 与 Java 分开判：
+///
+/// 游戏的 `loading <id>` 只说明模组的 Lua 部分被挂进了 Lua；Java 模组（jar）由
+/// ZombieBuddy 加载，它拒绝某个 jar 时 Lua 壳照常 `loading`，只看游戏行会漏报
+/// （2026-12-26 用户反馈：判断的是 Lua 壳而不是真的 Java）。
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RejectWarning {
+    /// 启用了、磁盘上也启用的模组，游戏却没有加载。常见原因：versionMin 高于当前
+    /// 游戏版本，或 require 链上指向了这类模组。
+    pub rejected_mods: Vec<String>,
+    /// 被 ZombieBuddy 拒绝 / 跳过的 Java 模组。
+    pub blocked_java_mods: Vec<BlockedJavaMod>,
+    /// default.txt 里启用了、但本机找不到的模组 id。
+    pub missing_mods: Vec<String>,
+}
+
+impl RejectWarning {
+    pub fn is_empty(&self) -> bool {
+        self.rejected_mods.is_empty()
+            && self.blocked_java_mods.is_empty()
+            && self.missing_mods.is_empty()
+    }
+}
+
+/// 一个被 ZombieBuddy 拒绝加载的 Java 模组。
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BlockedJavaMod {
+    /// 显示名（ZombieBuddy 没给名字时用 jar 文件名）。
+    pub name: String,
+    /// 原因，已写成用户能看懂的说法。
+    pub reason: String,
+}
 
 /// 启动时长记录文件。
 fn startup_timing_path() -> Option<std::path::PathBuf> {
@@ -450,10 +485,12 @@ mod imp {
 
     use super::{
         classify_game_exit, exit_reason_diagnosis, find_hs_err_log, hs_err_search_directories,
-        record_startup_timing, OverlaySessionUpdate, OverlayZbProgress, StopReason,
-        PROGRESS_EVENT, REJECT_WARNING_EVENT, SESSION_EVENT, STARTUP_EVENT,
+        record_startup_timing, BlockedJavaMod, OverlaySessionUpdate, OverlayZbProgress,
+        RejectWarning, StopReason, PROGRESS_EVENT, REJECT_WARNING_EVENT, SESSION_EVENT,
+        STARTUP_EVENT,
     };
     use crate::overlay::imp as overlay_imp;
+    use crate::{ModInfoDiskIndex, mod_info_disk_index};
 
     /// 等待游戏进程出现的最长时间。
     const PROCESS_WAIT_TIMEOUT: Duration = Duration::from_secs(60);
@@ -516,9 +553,9 @@ mod imp {
         stop_reason: Option<super::StopReason>,
         /// 退出码；句柄失效等拿不到时为 `None`。
         exit_code: Option<u32>,
-        /// 被游戏（版本/依赖检查）拒绝加载的模组 id；仅「成功完成」收尾给值，
-        /// 前端据此弹确认框。
-        rejected_mods: Vec<String>,
+        /// 谁没加载（游戏拒绝的模组 / ZombieBuddy 拒绝的 Java 模组 / 本机没有的）；
+        /// 仅「成功完成」收尾给值，前端据此弹确认框。
+        rejected: RejectWarning,
     }
 
     /// 游戏进程退出监视：注入成功后开一把常驻句柄，退出瞬间取退出码。
@@ -773,6 +810,11 @@ mod imp {
             if let Some(color) = &self.background_color {
                 text.push_str(&format!("bgcolor={color}\n"));
             }
+            // 「新启动界面（实验性）」：后台 HTML 源窗口句柄交给注入的 DLL，
+            // 由 DLL 在游戏进程内注册 DWM 缩略图（DWM 要求目标窗口属于调用进程）。
+            if let Some(hwnd) = crate::new_launch_screen::source_hwnd() {
+                text.push_str(&format!("htmlsrc=0x{hwnd:X}\n"));
+            }
             for line in &self.lines {
                 text.push_str("line=");
                 text.push_str(line);
@@ -789,6 +831,9 @@ mod imp {
     pub(super) fn run_session(app: AppHandle, dll_path: String) {
         let started = Instant::now();
         let result = run_session_inner(&app, &dll_path, started);
+        // 预启动的后台 HTML 窗口若从未被会话接管（等待进程/窗口失败、游戏提前退出等），
+        // 在这里销毁；若已接管，守卫 Drop 已清空预启动标记，此处是空操作。
+        crate::new_launch_screen::cancel_prewarm(&app);
         match &result {
             Ok(outcome) => emit_session(
                 &app,
@@ -805,11 +850,12 @@ mod imp {
                 emit_session(&app, "error", &message, None, None, 0, started.elapsed(), None, None);
             }
         }
-        // 有模组被游戏（版本/依赖检查）拒绝加载：单独发事件，前端弹确认框。
-        // 覆盖层不在主菜单阶段停留（该阶段游戏不合成覆盖层内容，压上去只会黑屏）。
+        // 有模组没加载（游戏拒绝的 Lua 模组 / ZombieBuddy 拒绝的 Java 模组 / 本机找不到的）：
+        // 单独发事件，前端分段弹确认框。覆盖层不在主菜单阶段停留（该阶段游戏不合成覆盖层
+        // 内容，压上去只会黑屏）。
         if let Ok(outcome) = &result {
-            if !outcome.rejected_mods.is_empty() {
-                let _ = app.emit(REJECT_WARNING_EVENT, &outcome.rejected_mods);
+            if !outcome.rejected.is_empty() {
+                let _ = app.emit(REJECT_WARNING_EVENT, &outcome.rejected);
             }
         }
         // 覆盖层已收尾但游戏还在跑：继续监视到游戏退出，之后的崩溃也有崩溃报告。
@@ -876,7 +922,7 @@ mod imp {
                     code_text,
                 ));
                 if let Some(path) = &console_path {
-                    append_console_record(path, &format!("[PZManager] 游戏已退出：{reason}"));
+                    append_console_record(path, &format!("[PZL2] 游戏已退出：{reason}"));
                 }
                 emit_session(
                     app,
@@ -976,6 +1022,11 @@ mod imp {
         // 「检测到游戏窗口」的这一刻：启动时长从这里起算，到检测到主菜单标记为止。
         let window_detected_at = Instant::now();
 
+        // 「新启动界面（实验性）」：设置开启时在后台开 WebView2 窗口渲染 HTML，
+        // 用 DWM 缩略图合成到游戏窗口客户区。守卫 Drop 时会清理缩略图与后台窗口；
+        // 任何失败都只写日志并返回 None，原 DLL 覆盖层继续工作。
+        let _new_launch_screen = crate::new_launch_screen::maybe_start(app, pid);
+
         // 两个事件都必须在注入前创建：DLL 加载后会立刻打开同名事件。
         let stop_event = create_named_event(pid, STOP_EVENT_PREFIX)?;
         let started_event = create_named_event(pid, STARTED_EVENT_PREFIX)?;
@@ -1010,7 +1061,7 @@ mod imp {
             .map(|loaded| {
                 format!(
                     "警告：游戏进程里已加载另一份覆盖层 DLL（{loaded}），与本程序自带的 {} 不一致；\
-                     旧版只会显示红屏、没有文字，请检查极速启动残留的 -agentpath 或重装 PZManager。",
+                     旧版只会显示红屏、没有文字，请检查极速启动残留的 -agentpath 或重装 PZL2。",
                     dll_path.display()
                 )
             });
@@ -1024,7 +1075,7 @@ mod imp {
         status.set_phase_only("等待 ZombieBuddy 输出");
         // 控制台记录里写"实际在进程里的那份 DLL"，预载旧副本时这条记录就是关键证据。
         let injection_record = format!(
-            "[PZManager] 覆盖层 DLL {} 已{}（{}，PID {pid}）",
+            "[PZL2] 覆盖层 DLL {} 已{}（{}，PID {pid}）",
             preloaded_from.as_deref().unwrap_or(&dll_path.display().to_string()),
             if already_loaded {
                 "在游戏进程中加载"
@@ -1176,7 +1227,7 @@ mod imp {
             value.process_name = process_name.to_string();
             append_console_record(
                 &console_path,
-                &format!("[PZManager] 覆盖层已停止：{}", value.reason),
+                &format!("[PZL2] 覆盖层已停止：{}", value.reason),
             );
             value
         })
@@ -1252,9 +1303,13 @@ mod imp {
         let mut pending = String::new();
         let mut zb_lines = 0u64;
         let mut applied_advices = 0u64;
-        // 游戏把每个实际加载的模组挂进 Lua 时打 `LOG : Mod ... loading <id>`；
-        // 收齐后与 default.txt 的启用列表相减，就是被拒绝加载的模组。
+        // 游戏把每个模组的 Lua 部分挂进 Lua 时打 `LOG : Mod ... loading <id>`；收齐后与
+        // default.txt 的启用列表相减，得到「启用了却没加载」的 id，收尾时再分类
+        // （启动器禁用 / 本机没装 / 游戏拒绝）。
         let mut loaded_mod_ids: HashSet<String> = HashSet::new();
+        // ZombieBuddy 对 Java 模组的处理结果：游戏的 loading 行只管 Lua 壳，
+        // jar 有没有被拒绝加载要看 ZombieBuddy 自己的 [ZB] 行。
+        let mut zb_java = ZbJavaMods::default();
         let mut last_zb_line = String::new();
         let mut phase = "等待 ZombieBuddy 输出".to_string();
         let mut last_zb_at: Option<Instant> = None;
@@ -1368,6 +1423,7 @@ mod imp {
                     if let Some(id) = overlay_core::parse_loading_mod_line(&line) {
                         loaded_mod_ids.insert(id.to_lowercase());
                     }
+                    zb_java.observe(&line);
 
                     // 收集本次真正要加载的 Java 模组 jar 列表，用于精确进度的分母。
                     if line.contains("java mod list to load") {
@@ -1403,11 +1459,12 @@ mod imp {
                                 pid,
                                 String::new(),
                             );
-                            value.rejected_mods = collect_rejected_mods(
+                            value.rejected = collect_rejected_mods(
                                 &mut file,
                                 &mut offset,
                                 &mut pending,
                                 &mut loaded_mod_ids,
+                                &mut zb_java,
                             );
                             return Ok(value);
                         }
@@ -1441,11 +1498,12 @@ mod imp {
                                         pid,
                                         String::new(),
                                     );
-                                    value.rejected_mods = collect_rejected_mods(
+                                    value.rejected = collect_rejected_mods(
                                         &mut file,
                                         &mut offset,
                                         &mut pending,
                                         &mut loaded_mod_ids,
+                                        &mut zb_java,
                                     );
                                     return Ok(value);
                                 }
@@ -1466,11 +1524,12 @@ mod imp {
                             pid,
                             format!(" [ZB] 共 {zb_lines} 条"),
                         );
-                        value.rejected_mods = collect_rejected_mods(
+                        value.rejected = collect_rejected_mods(
                             &mut file,
                             &mut offset,
                             &mut pending,
                             &mut loaded_mod_ids,
+                            &mut zb_java,
                         );
                         return Ok(value);
                     }
@@ -1519,11 +1578,12 @@ mod imp {
                 );
                 // 只有里程碑静默算「加载完成」：其它兜底收尾不弹被拒模组确认框。
                 if milestone {
-                    value.rejected_mods = collect_rejected_mods(
+                    value.rejected = collect_rejected_mods(
                         &mut file,
                         &mut offset,
                         &mut pending,
                         &mut loaded_mod_ids,
+                        &mut zb_java,
                     );
                 }
                 return Ok(value);
@@ -1541,7 +1601,7 @@ mod imp {
             process_name: String::new(),
             stop_reason: None,
             exit_code: None,
-            rejected_mods: Vec::new(),
+            rejected: RejectWarning::default(),
         }
     }
 
@@ -1586,13 +1646,161 @@ mod imp {
         value
     }
 
-    /// 加载完成时的收尾摘要：把 console 里新落盘的 `loading <id>` 行收进来，
-    /// 算出「default.txt 启用 − 实际加载」的差集（被游戏版本/依赖检查拒绝的模组），
-    /// 记 launcher.log 并随会话结果交给前端弹确认框。
+    /// ZombieBuddy 对 Java 模组的处理结果，来自 `[ZB]` 行。
     ///
+    /// 游戏的 `loading <id>` 只说明 Lua 壳被挂进了 Lua；jar 加不加载 ZombieBuddy 另有
+    /// 日志：先打 `java mod list to load`，处理（拒绝 / 排除）后打 `java mod list after
+    /// processing`，真正进类路径的再打 `added to classpath`。
+    #[derive(Debug, Default)]
+    struct ZbJavaMods {
+        /// `java mod list to load` 里的 (Java 模组 id, jar)。
+        to_load: Vec<(String, String)>,
+        /// 进了 `java mod list after processing` 或 `added to classpath` 的 jar（归一化）。
+        loaded: HashSet<String>,
+        /// `[ZB] [?] Blocking Java mod …: <显示名> (<jar>)`：(原因, 显示名, jar)。
+        blocked: Vec<(String, String, String)>,
+        /// 见过 `java mod list after processing`：没见过就不能拿「待加载 − 已处理」当拒绝。
+        saw_processed_list: bool,
+        /// 正在读哪个列表：`Some(true)` = 待加载，`Some(false)` = 已处理。
+        reading_list: Option<bool>,
+    }
+
+    impl ZbJavaMods {
+        fn observe(&mut self, line: &str) {
+            if !line.contains("[ZB]") {
+                return;
+            }
+            if let Some(is_to_load) = self.reading_list {
+                if let Some((id, jar)) = overlay_core::parse_zb_java_entry(line) {
+                    if is_to_load {
+                        self.to_load.push((id.to_string(), jar.to_string()));
+                    } else {
+                        self.loaded.insert(overlay_core::normalize_jar_path(jar));
+                    }
+                    return;
+                }
+                // 列表被别的 [ZB] 行打断（审批 / 拒绝 / 排除说明）。
+                self.reading_list = None;
+            }
+            if line.contains("java mod list to load") {
+                self.reading_list = Some(true);
+            } else if line.contains("java mod list after processing") {
+                self.saw_processed_list = true;
+                self.reading_list = Some(false);
+            } else if let Some((reason, name, jar)) = overlay_core::parse_zb_java_block(line) {
+                self.blocked
+                    .push((reason.to_string(), name.to_string(), jar.to_string()));
+            } else if let Some((_, jar)) = line.rsplit_once("added to classpath:") {
+                let jar = jar.trim();
+                if jar.to_ascii_lowercase().ends_with(".jar") {
+                    self.loaded.insert(overlay_core::normalize_jar_path(jar));
+                }
+            }
+        }
+
+        /// 被 ZombieBuddy 拒绝 / 跳过的 Java 模组（按 jar 去重，保持日志顺序）。
+        fn blocked_report(&self) -> Vec<BlockedJavaMod> {
+            let mut report: Vec<BlockedJavaMod> = Vec::new();
+            let mut seen: HashSet<String> = HashSet::new();
+            for (reason, name, jar) in &self.blocked {
+                if seen.insert(overlay_core::normalize_jar_path(jar)) {
+                    report.push(BlockedJavaMod {
+                        name: name.clone(),
+                        reason: describe_zb_block_reason(reason).to_string(),
+                    });
+                }
+            }
+            // 没被点名、却也没进已处理列表的待加载 jar：ZombieBuddy 跳过了它，日志里没写原因。
+            // 只在见过完整的「已处理」列表时才敢做这个差。
+            if self.saw_processed_list {
+                for (id, jar) in &self.to_load {
+                    let key = overlay_core::normalize_jar_path(jar);
+                    if is_zombie_buddy_loader(id, jar)
+                        || self.loaded.contains(&key)
+                        || !seen.insert(key)
+                    {
+                        continue;
+                    }
+                    let file_name = std::path::Path::new(jar)
+                        .file_stem()
+                        .map(|stem| stem.to_string_lossy().into_owned())
+                        .unwrap_or_else(|| id.clone());
+                    report.push(BlockedJavaMod {
+                        name: file_name,
+                        reason: "没有进入 ZombieBuddy 的加载列表".to_string(),
+                    });
+                }
+            }
+            report
+        }
+    }
+
+    /// 加载器本体的 jar：它在「待加载」列表里、却永远不进「已处理」列表
+    /// （`[ZB] Excluded: … loaded as Java agent`），不是被拒绝的模组。
+    fn is_zombie_buddy_loader(id: &str, jar: &str) -> bool {
+        id.eq_ignore_ascii_case("me.zed_0xff.zombie_buddy")
+            || overlay_core::normalize_jar_path(jar).ends_with("/zombiebuddy.jar")
+    }
+
+    /// 把 ZombieBuddy 的拒绝原因写成用户能看懂、能照着处理的说法。
+    fn describe_zb_block_reason(reason: &str) -> &str {
+        if reason.contains("stored denial") {
+            "之前在 ZombieBuddy 的审批里被拒绝，拒绝记录仍在生效"
+        } else {
+            reason
+        }
+    }
+
+    /// 启用列表里没有 `loading` 行的 id，按磁盘状态分类的结果。
+    #[derive(Debug, Default, PartialEq, Eq)]
+    struct UnloadedModClassification {
+        /// 游戏拒绝加载的模组。
+        rejected: Vec<String>,
+        /// default.txt 里启用了、本机却找不到的模组。
+        missing: Vec<String>,
+        /// 启动器禁用的（mod.info.disabled）：id 还留在 default.txt 里，游戏不认它，
+        /// 但这不是被游戏拒绝。
+        disabled: Vec<String>,
+    }
+
+    /// 「启用了却没有 `loading` 行」不等于「被游戏拒绝」，逐个 id 弄清楚它是什么：
+    ///
+    /// * 磁盘上找不到 → 本机没装这个模组；
+    /// * 有 `mod.info.disabled` → 启动器（JAR 管理 / 启动前兼容性预检）禁用的。ZombieBuddy 式
+    ///   Java 模组和它的 Lua 壳是同一个 mod.info，在 JAR 管理里禁用 Java 模组就是禁用整个
+    ///   模组，id 却会留在 default.txt 里——用户「只启用了模组」之后看到的「被拒绝加载」
+    ///   多半是它（2026-12-26 用户反馈）；
+    /// * 其余 → 游戏确实拒绝了它（常见原因：versionMin / require 链）。
+    fn classify_unloaded_mods(
+        enabled: &[String],
+        loaded_mod_ids: &HashSet<String>,
+        disk: &ModInfoDiskIndex,
+    ) -> UnloadedModClassification {
+        let mut result = UnloadedModClassification::default();
+        for id in overlay_core::rejected_mod_ids(enabled, loaded_mod_ids) {
+            let key = id.to_lowercase();
+            if !disk.known.contains(&key) {
+                result.missing.push(id);
+            } else if disk.disabled.contains(&key) {
+                result.disabled.push(id);
+            } else {
+                result.rejected.push(id);
+            }
+        }
+        result
+    }
+
+    /// 加载完成时的收尾摘要：谁没加载——游戏拒绝的 Lua 模组、ZombieBuddy 拒绝的
+    /// Java 模组、本机找不到的模组——记 launcher.log 并随会话结果交给前端弹确认框。
+    ///
+    /// 游戏这边：把 console 里新落盘的 `loading <id>` 行收进来，算出「default.txt 启用 −
+    /// 实际加载」的差集，再按磁盘状态分类（`classify_unloaded_mods`）。
     /// **没有观察到任何 `loading` 行时不判定**：收尾可能发生在 ≥97% advice
     /// 那一刻，游戏的 mod 加载行还没出现（2026-11-11 实测：118 个启用模组全被
     /// 误报成被拒）。宁可这次不提示，也不能把整份 default.txt 当差集。
+    ///
+    /// ZombieBuddy 这边不受上面那条限制：`[ZB] [?] Blocking Java mod …` 是它点名拒绝
+    /// 某个 jar 的原话，见到就可以报。
     ///
     /// 覆盖层本身**不**为它停留：完成回调之后游戏进入 Bink 过场/主菜单阶段，
     /// 该阶段游戏不合成覆盖层绘制的内容（实测压在过场上只会黑屏），旧设计本就
@@ -1602,13 +1810,30 @@ mod imp {
         offset: &mut u64,
         pending: &mut String,
         loaded_mod_ids: &mut HashSet<String>,
-    ) -> Vec<String> {
-        drain_console_lines(file, offset, pending, loaded_mod_ids);
+        zb_java: &mut ZbJavaMods,
+    ) -> RejectWarning {
+        drain_console_lines(file, offset, pending, loaded_mod_ids, zb_java);
+        let mut warning = RejectWarning {
+            blocked_java_mods: zb_java.blocked_report(),
+            ..RejectWarning::default()
+        };
+        if !warning.blocked_java_mods.is_empty() {
+            let shown: Vec<String> = warning
+                .blocked_java_mods
+                .iter()
+                .map(|blocked| format!("{}（{}）", blocked.name, blocked.reason))
+                .collect();
+            crate::launcher_log::warn(&format!(
+                "被 ZombieBuddy 拒绝加载的 Java 模组（{} 个）：{}。这些模组的 Lua 部分可能已正常加载，Java 部分没有生效。",
+                shown.len(),
+                shown.join("、")
+            ));
+        }
         if loaded_mod_ids.is_empty() {
             crate::launcher_log::info(
                 "被拒模组判断跳过：本次 console 尚未出现任何 loading 行（收尾早于模组加载阶段）。",
             );
-            return Vec::new();
+            return warning;
         }
 
         let enabled = crate::user_zomboid_directory()
@@ -1618,34 +1843,59 @@ mod imp {
             })
             .map(|content| overlay_core::parse_enabled_mod_ids(&content))
             .unwrap_or_default();
-        let rejected = overlay_core::rejected_mod_ids(&enabled, loaded_mod_ids);
-        if rejected.is_empty() {
-            return Vec::new();
+        let unloaded = overlay_core::rejected_mod_ids(&enabled, loaded_mod_ids);
+        if unloaded.is_empty() {
+            return warning;
         }
-        let shown: Vec<String> = rejected.iter().take(15).cloned().collect();
-        let suffix = if rejected.len() > 15 {
-            format!(" 等 {} 个", rejected.len())
-        } else {
-            String::new()
-        };
-        crate::launcher_log::warn(&format!(
-            "被拒绝加载的模组（{} 个）：{}{suffix}。常见原因是模组的 versionMin 高于当前游戏版本，\
-             或 require 链上指向了这类模组。",
-            rejected.len(),
-            shown.join("、")
-        ));
-        rejected
+        let classification = classify_unloaded_mods(&enabled, loaded_mod_ids, &mod_info_disk_index());
+        // 没进「被拒」的那两类只记日志：启动器禁用的是用户自己的操作，本机没装的也不是
+        // 游戏拒绝——都不值得弹窗，但反馈里要能查到。
+        if !(classification.disabled.is_empty() && classification.missing.is_empty()) {
+            let list = |ids: &[String]| {
+                if ids.is_empty() {
+                    "0 个".to_string()
+                } else {
+                    format!("{} 个：{}", ids.len(), ids.join("、"))
+                }
+            };
+            crate::launcher_log::info(&format!(
+                "被拒模组判断：启用了但没有 loading 行的 {} 个 id 里，启动器已禁用（mod.info.disabled）{}，\
+                 本机未找到 {}——都不算被游戏拒绝。",
+                unloaded.len(),
+                list(&classification.disabled),
+                list(&classification.missing)
+            ));
+        }
+        let rejected = &classification.rejected;
+        if !rejected.is_empty() {
+            let shown: Vec<String> = rejected.iter().take(15).cloned().collect();
+            let suffix = if rejected.len() > 15 {
+                format!(" 等 {} 个", rejected.len())
+            } else {
+                String::new()
+            };
+            crate::launcher_log::warn(&format!(
+                "被拒绝加载的模组（{} 个）：{}{suffix}。常见原因是模组的 versionMin 高于当前游戏版本，\
+                 或 require 链上指向了这类模组。",
+                rejected.len(),
+                shown.join("、")
+            ));
+        }
+        warning.rejected_mods = classification.rejected;
+        warning.missing_mods = classification.missing;
+        warning
     }
 
-    /// 继续把 console.txt 里新落盘的行读完，收集其中的 `loading <id>`。
+    /// 继续把 console.txt 里新落盘的行读完，收集其中的 `loading <id>` 和 `[ZB]` Java 处理行。
     ///
-    /// `linger_and_report_rejected_mods` 专用：file/offset/pending 由调用方
+    /// `collect_rejected_mods` 专用：file/offset/pending 由调用方
     /// （track_console 的主循环）持有，这里只推进读取位置。
     fn drain_console_lines(
         file: &mut std::fs::File,
         offset: &mut u64,
         pending: &mut String,
         loaded_mod_ids: &mut HashSet<String>,
+        zb_java: &mut ZbJavaMods,
     ) {
         let size = file.metadata().map(|meta| meta.len()).unwrap_or(0);
         if size < *offset {
@@ -1670,6 +1920,7 @@ mod imp {
                     if let Some(id) = overlay_core::parse_loading_mod_line(&line) {
                         loaded_mod_ids.insert(id.to_lowercase());
                     }
+                    zb_java.observe(&line);
                 }
             }
             _ => {}
@@ -1840,7 +2091,7 @@ entity MetalSmallPoleFence
         None
     }
 
-    fn diagnose_game_exit_from_console(console_path: &Path) -> Option<String> {
+    pub(super) fn diagnose_game_exit_from_console(console_path: &Path) -> Option<String> {
         let mut file = std::fs::File::open(console_path).ok()?;
         let length = file.metadata().ok()?.len();
         let start = length.saturating_sub(64 * 1024);
@@ -2163,8 +2414,123 @@ Steam 刚更新过游戏或模组、或刚用「版本还原」回滚过其中�
         let mut offset = 0u64;
         let mut pending = String::new();
         let mut loaded: HashSet<String> = HashSet::new();
-        let rejected = collect_rejected_mods(&mut file, &mut offset, &mut pending, &mut loaded);
-        assert!(rejected.is_empty());
+        let mut zb_java = ZbJavaMods::default();
+        let warning =
+            collect_rejected_mods(&mut file, &mut offset, &mut pending, &mut loaded, &mut zb_java);
+        assert!(warning.is_empty());
+    }
+
+    /// 「启用了却没有 loading 行」不等于「被游戏拒绝」：启动器自己禁用的（JAR 管理 / 启动前
+    /// 兼容性预检把 mod.info 改名）和本机没装的都不算，只有磁盘上确实启用的才是游戏拒绝。
+    #[test]
+    fn enabled_without_loading_line_is_classified_by_disk_state() {
+        let enabled = [
+            "BasileDoors3D",
+            "ProjectViewpointADS",
+            "ViewpointPrecision",
+            "GhostMod",
+            "OtherMod",
+        ]
+        .map(String::from)
+        .to_vec();
+        let loaded: HashSet<String> = ["othermod".to_string()].into_iter().collect();
+        let disk = ModInfoDiskIndex {
+            known: [
+                "basiledoors3d".to_string(),
+                "projectviewpointads".to_string(),
+                "viewpointprecision".to_string(),
+                "othermod".to_string(),
+            ]
+            .into_iter()
+            .collect(),
+            disabled: [
+                "projectviewpointads".to_string(),
+                // 同一个 id 既有禁用又有启用的 mod.info：用户明确禁过，按禁用算。
+                "viewpointprecision".to_string(),
+            ]
+            .into_iter()
+            .collect(),
+        };
+
+        let result = classify_unloaded_mods(&enabled, &loaded, &disk);
+        assert_eq!(result.rejected, vec!["BasileDoors3D".to_string()]);
+        assert_eq!(
+            result.disabled,
+            vec!["ProjectViewpointADS".to_string(), "ViewpointPrecision".to_string()]
+        );
+        assert_eq!(result.missing, vec!["GhostMod".to_string()]);
+    }
+
+    /// `imp` 模块本身不带 `cfg(test)`（测试函数直接写在模块里），只给测试用的常量要单独标注，
+    /// 否则正式构建会报 dead_code。
+    #[cfg(test)]
+    const ZB_PREFIX: &str = "LOG  : General      f:0> ";
+
+    /// 「Java 模组被拒绝加载」要看 ZombieBuddy 自己的日志，而不是游戏的 `loading` 行
+    /// （2026-12-26 用户反馈）。样例取自 2026-12-11 的用户 console：ViewpointUI 的 Lua 壳
+    /// 照常 `loading`，jar 却被 ZombieBuddy 按「已存的拒绝记录」挡掉。
+    #[test]
+    fn java_rejections_follow_zombie_buddy_lines_not_game_loading_lines() {
+        let mut zb_java = ZbJavaMods::default();
+        for line in [
+            "LOG  : Mod          f:0> loading ViewpointUI",
+            "[ZB] java mod list to load:",
+            "[ZB]     me.zed_0xff.zombie_buddy   C:\\PZ\\ZombieBuddy\\42\\..\\libs\\ZombieBuddy.jar",
+            "[ZB]     vpui   C:\\PZ\\ViewpointUI\\42\\media\\java\\client\\ViewpointUI.jar",
+            "[ZB]     bloodfx   C:\\PZ\\BloodFX\\42\\media\\java\\client\\BloodFX.jar",
+            "[ZB] Java mod approvals read from C:\\Users\\Me\\.zombie_buddy\\mod_approvals.json: 50 mod(s)",
+            "[ZB] [?] Blocking Java mod by stored denial: ViewpointUI (C:\\PZ\\ViewpointUI\\42\\media\\java\\client\\ViewpointUI.jar)",
+            "[ZB] Excluded: C:\\PZ\\ZombieBuddy\\42\\mod.info (loaded as Java agent, skipping normal mod loading) (version 2.3.4)",
+            "[ZB] java mod list after processing:",
+            "[ZB]     bloodfx   C:\\PZ\\BloodFX\\42\\media\\java\\client\\BloodFX.jar",
+            "[ZB] added to classpath: C:\\PZ\\BloodFX\\42\\media\\java\\client\\BloodFX.jar",
+        ] {
+            // 带 / 不带游戏的日志前缀都要认：收尾时 drain 出来的行带前缀，直接读 [ZB] 文本时没有。
+            let with_prefix = line.starts_with("LOG");
+            zb_java.observe(if with_prefix { line.to_string() } else { format!("{ZB_PREFIX}{line}") }.as_str());
+        }
+        // 被拒的只有 ViewpointUI：BloodFX 已加载；加载器本体不进「已处理」列表是因为它
+        // 作为 agent 加载，不算被拒。
+        assert_eq!(
+            zb_java.blocked_report(),
+            vec![BlockedJavaMod {
+                name: "ViewpointUI".to_string(),
+                reason: "之前在 ZombieBuddy 的审批里被拒绝，拒绝记录仍在生效".to_string(),
+            }]
+        );
+        assert!(is_zombie_buddy_loader(
+            "me.zed_0xff.zombie_buddy",
+            "C:\\PZ\\ZombieBuddy\\42\\..\\libs\\ZombieBuddy.jar"
+        ));
+        assert!(!is_zombie_buddy_loader("bloodfx", "C:\\PZ\\BloodFX.jar"));
+        // 归一化后的路径：`42\..\libs` 与 `libs` 是同一个文件。
+        assert!(zb_java
+            .loaded
+            .contains("c:/pz/bloodfx/42/media/java/client/bloodfx.jar"));
+
+        // 待加载、却没进已处理列表、也没有点名说明的 jar：ZombieBuddy 跳过了它。
+        let mut zb_java = ZbJavaMods::default();
+        for line in [
+            "[ZB] java mod list to load:",
+            "[ZB]     a   C:\\PZ\\A.jar",
+            "[ZB]     b   C:\\PZ\\B.jar",
+            "[ZB] java mod list after processing:",
+            "[ZB]     a   C:\\PZ\\A.jar",
+        ] {
+            zb_java.observe(&format!("{ZB_PREFIX}{line}"));
+        }
+        assert_eq!(
+            zb_java.blocked_report(),
+            vec![BlockedJavaMod {
+                name: "B".to_string(),
+                reason: "没有进入 ZombieBuddy 的加载列表".to_string(),
+            }]
+        );
+        // 没见过完整的「已处理」列表就不做这个差（console 可能只是还没写到那里）。
+        let mut zb_java = ZbJavaMods::default();
+        zb_java.observe(&format!("{ZB_PREFIX}[ZB] java mod list to load:"));
+        zb_java.observe(&format!("{ZB_PREFIX}[ZB]     a   C:\\PZ\\A.jar"));
+        assert!(zb_java.blocked_report().is_empty());
     }
 
     #[test]
@@ -2179,7 +2545,7 @@ Steam 刚更新过游戏或模组、或刚用「版本还原」回滚过其中�
              \tjava.lang.NoClassDefFoundError: zombie/util/list/PZArrayList at Class.getDeclaredFields0\r\n\
              \tCaused by: java.lang.ClassNotFoundException: zombie.util.list.PZArrayList\r\n\
              LOG  : GameThread exited.\r\n\
-             [PZManager] 覆盖层已停止：游戏进程已退出。\r\n",
+             [PZL2] 覆盖层已停止：游戏进程已退出。\r\n",
         )
         .unwrap();
 
@@ -2968,25 +3334,88 @@ pub struct GameProcessStatus {
     pub process_name: Option<String>,
     /// 是否已经出现可见的游戏窗口（复用注入时同一套检测逻辑）。
     pub window_ready: bool,
+    /// 「从游戏文件启动」时启动器自己拉起的那个进程的退出记录（见 `game_launch.rs`）：
+    /// 它在窗口出现前就退掉时，前端据此直接报出退出码与 stderr，而不是干等到 15 秒熔断。
+    /// Steam 启动 / 进程还活着时为 None。
+    pub launched_exit: Option<crate::game_launch::LaunchExit>,
 }
 
 /// 检测游戏进程是否已创建、窗口是否就绪。
 #[cfg(windows)]
 #[tauri::command]
 pub fn check_game_process() -> GameProcessStatus {
+    let launched_exit = crate::game_launch::last_game_launch_exit();
     match imp::find_game_candidate() {
         Some((pid, name)) => GameProcessStatus {
             running: true,
             pid: Some(pid),
             process_name: Some(name.to_string()),
             window_ready: imp::has_visible_window(pid),
+            launched_exit,
         },
         None => GameProcessStatus {
             running: false,
             pid: None,
             process_name: None,
             window_ready: false,
+            launched_exit,
         },
+    }
+}
+
+/// 启动熔断（15 秒没见到游戏进程）后的补充诊断，目前只给 Steam 启动用：
+/// Steam 拉起的游戏不是启动器的子进程，拿不到退出码，只能看 `console.txt`——
+/// 它在本次启动之后被改写过，就说明游戏其实起过一次又退了（启动后闪退），
+/// 而不是 Steam 没把游戏拉起来。能认出崩溃签名时顺带带回一句诊断。
+#[derive(Clone, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LaunchTimeoutDiagnosis {
+    /// `console.txt` 是否在 `since_ms` 之后被改写。
+    pub console_updated: bool,
+    /// 从 `console.txt` 尾部认出的崩溃诊断（认不出为 None）。
+    pub diagnosis: Option<String>,
+}
+
+#[cfg(windows)]
+#[tauri::command(async)]
+pub(crate) fn diagnose_launch_timeout(since_ms: u64) -> LaunchTimeoutDiagnosis {
+    let updated = |path: &std::path::Path| {
+        std::fs::metadata(path)
+            .and_then(|metadata| metadata.modified())
+            .ok()
+            .and_then(|modified| modified.duration_since(std::time::UNIX_EPOCH).ok())
+            .is_some_and(|age| age.as_millis() as u64 >= since_ms)
+    };
+    let Some(console_path) = crate::user_zomboid_directory()
+        .ok()
+        .map(|directory| directory.join("console.txt"))
+    else {
+        return LaunchTimeoutDiagnosis {
+            console_updated: false,
+            diagnosis: None,
+        };
+    };
+    // console 没被这次启动改写，或诊断时游戏进程其实还在（Steam 只是拉起得慢），
+    // 都不按「启动后闪退」报。
+    if !updated(&console_path) || imp::find_game_candidate().is_some() {
+        return LaunchTimeoutDiagnosis {
+            console_updated: false,
+            diagnosis: None,
+        };
+    }
+    LaunchTimeoutDiagnosis {
+        console_updated: true,
+        diagnosis: imp::diagnose_game_exit_from_console(&console_path),
+    }
+}
+
+#[cfg(not(windows))]
+#[tauri::command(async)]
+pub(crate) fn diagnose_launch_timeout(since_ms: u64) -> LaunchTimeoutDiagnosis {
+    let _ = since_ms;
+    LaunchTimeoutDiagnosis {
+        console_updated: false,
+        diagnosis: None,
     }
 }
 
@@ -3011,6 +3440,7 @@ pub fn check_game_process() -> GameProcessStatus {
         pid: None,
         process_name: None,
         window_ready: false,
+        launched_exit: None,
     }
 }
 

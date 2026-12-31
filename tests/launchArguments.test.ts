@@ -30,9 +30,24 @@ test("passes editable launch arguments from the details menu to the launcher", (
     appSource,
     /settingsResult\.value\.launchArguments[\s\S]{0,120}: defaultLaunchArguments,/,
   );
+  // 命令本体只多了一层进度上报（2026-12-26，启动卡片上的阶段式进度条）：四个参数
+  // 原样转交给 launch_project_zomboid_reporting，没有被改写或丢弃。
+  const launchParameters =
+    "memory_mb: u64,\\s*launch_args: Vec<String>,\\s*" +
+    "fast_launch_dll_path: Option<String>,\\s*launch_source: Option<String>,?\\s*";
   assert.match(
     rustSource,
-    /fn launch_project_zomboid\(\s*memory_mb: u64,\s*launch_args: Vec<String>,\s*fast_launch_dll_path: Option<String>,\s*launch_source: Option<String>,?\s*\)/,
+    new RegExp(
+      `#\\[tauri::command\\(async\\)\\]\\s*fn launch_project_zomboid\\(\\s*app: tauri::AppHandle,\\s*${launchParameters}\\)`,
+    ),
+  );
+  assert.match(
+    rustSource,
+    new RegExp(`fn launch_project_zomboid_reporting\\(\\s*${launchParameters}progress: &dyn Fn\\(&str, &str\\),?\\s*\\)`),
+  );
+  assert.match(
+    rustSource,
+    /launch_project_zomboid_reporting\(\s*memory_mb,\s*launch_args,\s*fast_launch_dll_path,\s*launch_source,/,
   );
   assert.match(rustSource, /steam:\/\/rungameid\/\{PROJECT_ZOMBOID_APP_ID\}/);
   // 自动加入（实验性）的 +connect/+password 程序参数与用户启动参数一起写进 Steam

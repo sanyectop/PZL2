@@ -168,7 +168,7 @@ export function GameWindow({
             <div className="gw-overlay-center">
               <div className="gw-overlay-logo">Project Zomboid</div>
               <div className="gw-overlay-separator" style={{ background: ink }} />
-              <div className="gw-overlay-brand">PZManager</div>
+              <div className="gw-overlay-brand">PZL2</div>
               <div className="gw-overlay-spinner-wrap">
                 <div className="gw-overlay-spinner" style={{ borderColor: ink }}>
                   <span style={{ background: ink }} /><span style={{ background: ink }} />

@@ -22,7 +22,7 @@ test("百宝箱 is a settings category, not a top-level nav page", () => {
   // 设置 › 设置分类里新增「百宝箱」
   assert.match(
     appSource,
-    /export type SettingsPage =\s*\| "about"\s*\| "general"\s*\| "gameOptions"\s*\| "toolbox"\s*\| "logs"\s*\| "modLoader"\s*\| "startup"\s*\| "experimental"\s*\| "developer";/,
+    /export type SettingsPage =\s*\| "about"\s*\| "general"\s*\| "gameOptions"\s*\| "toolbox"\s*\| "modLoader"\s*\| "startup"\s*\| "experimental"\s*\| "developer";/,
   );
   assert.match(appSource, /onClick=\{\(\) => switchSettingsPage\("toolbox"\)\}/);
   assert.match(appSource, /aria-current=\{settingsPage === "toolbox" \? "page" : undefined\}/);
@@ -38,7 +38,7 @@ test("translator, downloader and console leave the settings sidebar", () => {
   assert.doesNotMatch(appSource, /settingsPage === "downloader"/);
 });
 
-test("the toolbox page stacks the three tools as full-width cards", () => {
+test("the toolbox page stacks the four tools as full-width cards", () => {
   const start = appSource.indexOf("const toolboxContent = (");
   assert.ok(start >= 0);
   const block = appSource.slice(start, appSource.indexOf("const settingsContent = (", start));
@@ -47,6 +47,7 @@ test("the toolbox page stacks the three tools as full-width cards", () => {
   assert.match(block, /className="pz-toolbox-card">\{translatorSettingsContent\}/);
   assert.match(block, /className="pz-toolbox-card">\{downloaderSettingsContent\}/);
   assert.match(block, /\{consoleContent\}/);
+  assert.match(block, /className="pz-toolbox-card">\{launcherLogSettingsContent\}/);
   // 文案与新布局一致：不再是“瀑布流”。
   assert.match(appSource, /卡片按单列全宽排列/);
   assert.doesNotMatch(appSource, /卡片按瀑布流排列/);

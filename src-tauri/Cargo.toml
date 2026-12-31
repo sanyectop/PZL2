@@ -69,6 +69,8 @@ windows = { version = "0.62.2", features = [
     "Win32_System_Diagnostics_ToolHelp",
     "Win32_System_LibraryLoader",
     "Win32_System_Memory",
+    # 模组安全扫描的日志文件名用 GetLocalTime 生成本地时间戳（mod_security.rs）。
+    "Win32_System_SystemInformation",
     "Win32_System_Threading",
     # 「以管理员身份重启」用 ShellExecuteW 的 runas 动词。
     "Win32_UI_Shell",

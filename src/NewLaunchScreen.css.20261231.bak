@@ -1,0 +1,320 @@
+/* 「新启动界面（实验性）」后台 HTML 加载页样式。
+   背景色取自状态文件的 bgcolor（默认纯红），这里把它当强调色渲染成深色主题。
+   注意：本文件与主界面打包进同一份 CSS，不要写 html/body/#root 等全局选择器。 */
+
+.nls-root {
+  --nls-accent: #ff0000;
+  --nls-ink: #f4f7ff;
+  --nls-muted: rgba(225, 233, 255, 0.62);
+  --nls-line: rgba(255, 255, 255, 0.12);
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  padding: clamp(22px, 3vw, 48px) clamp(26px, 3.6vw, 64px) clamp(18px, 2.2vw, 34px);
+  box-sizing: border-box;
+  overflow: hidden;
+  color: var(--nls-ink);
+  font-family:
+    "Inter", "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei", system-ui, sans-serif;
+  background:
+    radial-gradient(
+      circle at 18% 14%,
+      color-mix(in srgb, var(--nls-accent) 38%, transparent) 0%,
+      transparent 42%
+    ),
+    radial-gradient(
+      circle at 82% 78%,
+      color-mix(in srgb, var(--nls-accent) 22%, transparent) 0%,
+      transparent 48%
+    ),
+    linear-gradient(145deg, #0a0f1c 0%, #070a12 48%, #04060b 100%);
+  user-select: none;
+}
+
+.nls-aurora {
+  position: absolute;
+  inset: -35%;
+  background: conic-gradient(
+    from 180deg,
+    transparent 0deg,
+    color-mix(in srgb, var(--nls-accent) 26%, transparent) 70deg,
+    transparent 150deg,
+    color-mix(in srgb, var(--nls-accent) 18%, transparent) 250deg,
+    transparent 330deg
+  );
+  filter: blur(46px);
+  opacity: 0.5;
+  animation: nls-aurora-spin 16s linear infinite;
+  pointer-events: none;
+}
+
+.nls-grid {
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(rgba(255, 255, 255, 0.035) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.035) 1px, transparent 1px);
+  background-size: 48px 48px;
+  mask-image: radial-gradient(circle at 50% 42%, #000 0%, transparent 78%);
+  pointer-events: none;
+}
+
+.nls-header {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.nls-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  padding: 7px 13px;
+  border: 1px solid var(--nls-line);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--nls-muted);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+}
+
+.nls-badge-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--nls-accent);
+  box-shadow: 0 0 12px var(--nls-accent);
+  animation: nls-pulse 1.1s ease-in-out infinite;
+}
+
+.nls-brand {
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+  font-size: clamp(18px, 2vw, 26px);
+  letter-spacing: 0.01em;
+}
+
+.nls-brand-strong {
+  font-weight: 800;
+}
+
+.nls-brand-soft {
+  color: var(--nls-muted);
+  font-weight: 600;
+}
+
+.nls-main {
+  position: relative;
+  z-index: 1;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  min-height: 0;
+}
+
+.nls-emblem {
+  position: relative;
+  width: clamp(78px, 9vw, 118px);
+  height: clamp(78px, 9vw, 118px);
+  margin-bottom: 8px;
+  display: grid;
+  place-items: center;
+}
+
+.nls-emblem-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 1px solid var(--nls-line);
+  border-top-color: var(--nls-accent);
+  border-right-color: color-mix(in srgb, var(--nls-accent) 55%, transparent);
+  animation: nls-ring-spin 2.4s linear infinite;
+}
+
+.nls-emblem-square {
+  position: absolute;
+  width: 42%;
+  height: 42%;
+  border: 3px solid var(--nls-ink);
+  box-sizing: border-box;
+  animation: nls-square-turn 0.5s cubic-bezier(0.22, 0.8, 0.36, 1) infinite;
+  box-shadow: 0 0 26px color-mix(in srgb, var(--nls-accent) 48%, transparent);
+}
+
+.nls-emblem-core {
+  width: 14%;
+  height: 14%;
+  border-radius: 50%;
+  background: var(--nls-accent);
+  box-shadow: 0 0 22px var(--nls-accent);
+  animation: nls-pulse 0.9s ease-in-out infinite;
+}
+
+.nls-phase {
+  max-width: 78%;
+  text-align: center;
+  font-size: clamp(22px, 3vw, 40px);
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  line-height: 1.25;
+  text-wrap: balance;
+}
+
+.nls-subphase {
+  color: var(--nls-muted);
+  font-size: clamp(13px, 1.2vw, 16px);
+  letter-spacing: 0.04em;
+}
+
+.nls-progress {
+  position: relative;
+  width: min(64vw, 880px);
+  height: 10px;
+  margin-top: 10px;
+  border-radius: 999px;
+  border: 1px solid var(--nls-line);
+  background: rgba(255, 255, 255, 0.055);
+  overflow: hidden;
+}
+
+.nls-progress-fill {
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--nls-accent) 78%, #fff 6%),
+    color-mix(in srgb, var(--nls-accent) 55%, #fff 30%)
+  );
+  box-shadow: 0 0 18px color-mix(in srgb, var(--nls-accent) 55%, transparent);
+  transition: width 160ms linear;
+}
+
+.nls-progress[data-indeterminate="true"] .nls-progress-fill {
+  width: 32%;
+  animation: nls-progress-indeterminate 1.25s ease-in-out infinite;
+}
+
+.nls-console {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-height: clamp(104px, 17vh, 174px);
+  padding: 14px 16px;
+  border: 1px solid var(--nls-line);
+  border-radius: 14px;
+  background: rgba(3, 6, 12, 0.62);
+  backdrop-filter: blur(8px);
+  overflow: hidden;
+}
+
+.nls-console-title {
+  color: var(--nls-muted);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.22em;
+  margin-bottom: 4px;
+}
+
+.nls-console-empty {
+  color: rgba(225, 233, 255, 0.38);
+  font-family: "Cascadia Code", Consolas, monospace;
+  font-size: 12px;
+}
+
+.nls-console-line {
+  overflow: hidden;
+  color: rgba(225, 233, 255, 0.62);
+  font-family: "Cascadia Code", Consolas, monospace;
+  font-size: clamp(11px, 1.05vw, 14px);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.nls-console-line[data-latest="true"] {
+  color: var(--nls-ink);
+}
+
+.nls-footer {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 22px;
+  margin-top: 14px;
+  color: var(--nls-muted);
+  font-family: "Cascadia Code", Consolas, monospace;
+  font-size: 11px;
+  letter-spacing: 0.03em;
+}
+
+.nls-footer-right {
+  margin-left: auto;
+  text-align: right;
+}
+
+@keyframes nls-aurora-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes nls-ring-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes nls-square-turn {
+  0% {
+    transform: rotate(0deg);
+    border-radius: 4px;
+  }
+  25% {
+    transform: rotate(90deg);
+    border-radius: 14px;
+  }
+  50% {
+    transform: rotate(180deg);
+    border-radius: 4px;
+  }
+  75% {
+    transform: rotate(270deg);
+    border-radius: 14px;
+  }
+  100% {
+    transform: rotate(360deg);
+    border-radius: 4px;
+  }
+}
+
+@keyframes nls-pulse {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.45;
+    transform: scale(0.78);
+  }
+}
+
+@keyframes nls-progress-indeterminate {
+  0% {
+    transform: translateX(-120%);
+  }
+  100% {
+    transform: translateX(360%);
+  }
+}

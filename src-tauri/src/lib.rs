@@ -2,7 +2,7 @@ use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::io::{self, Read};
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -12,6 +12,7 @@ use serde::{Deserialize, Serialize};
 use tauri::Emitter;
 use zip::ZipArchive;
 
+mod announce;
 mod downloader;
 mod feedback;
 mod launcher_log;
@@ -22,6 +23,7 @@ mod news_translation;
 mod recommend;
 mod overlay;
 mod overlay_session;
+mod new_launch_screen;
 mod resource;
 mod steam_relay;
 mod update;
@@ -38,6 +40,8 @@ mod fast_launch;
 pub(crate) use fast_launch::*;
 mod fs_utils;
 pub(crate) use fs_utils::*;
+mod game_launch;
+pub(crate) use game_launch::*;
 mod jar_mods;
 pub(crate) use jar_mods::*;
 mod launch_options;
@@ -46,6 +50,7 @@ mod lua_mods;
 pub(crate) use lua_mods::*;
 mod mod_compat;
 pub(crate) use mod_compat::*;
+mod mod_security;
 mod offline_workshop;
 mod settings;
 pub(crate) use settings::*;
@@ -238,6 +243,10 @@ struct AppSettings {
     launch_arguments: Vec<String>,
     /// 覆盖层背景色（`#RRGGBB`）。缺失 = 默认纯红；启动器写状态文件时下发给 DLL。
     overlay_background_color: Option<String>,
+    /// 「通用 › 新启动界面（实验性）」：后台 WebView2 窗口渲染 HTML 加载页，
+    /// 通过 DWM 缩略图合成到游戏窗口客户区。缺失 / false = 用原有 DLL 覆盖层界面。
+    #[serde(default)]
+    new_launch_screen: bool,
     /// 「模组加载器方案」（`zombieBuddy` / `none`），决定启动前要不要挂加载器 agent。
     mod_loader_scheme: Option<String>,
     /// 「极速启动（实验性）」：把启动器预扫描出的模组/补丁清单喂给 ZombieBuddy，
@@ -3095,21 +3104,72 @@ fn build_file_java_args(
 /// `"files"` = 不经过 Steam 与 `ProjectZomboid64.exe`，按游戏目录 bat 的方式用
 /// 自带 jre64 的 java 命令行直接启动。
 /// 两种来源共用同一套启动配置（内存上限 / 加载器 agent / 极速启动 / 光影覆写 / 清理内存）。
+///
+/// 每做一步就报告一次「此刻在做什么」：命令层把它转成 [`LAUNCH_PROGRESS_EVENT`] 事件，
+/// 前端在启动卡片上画阶段式进度条。这条命令里改写启动文件、清理内存、映射工坊都可能
+/// 要几秒，以前界面上只有一个转圈（2026-12-26 用户反馈）。
 #[tauri::command(async)]
 fn launch_project_zomboid(
+    app: tauri::AppHandle,
     memory_mb: u64,
     launch_args: Vec<String>,
     fast_launch_dll_path: Option<String>,
     launch_source: Option<String>,
 ) -> Result<String, String> {
+    launch_project_zomboid_reporting(
+        memory_mb,
+        launch_args,
+        fast_launch_dll_path,
+        launch_source,
+        &|stage, message| {
+            let _ = app.emit(LAUNCH_PROGRESS_EVENT, LaunchProgress { stage, message });
+        },
+    )
+}
+
+/// 启动流程进度事件，载荷 `{ stage, message }`：`stage` 取自 [`LAUNCH_PROGRESS_STAGES`]，
+/// `message` 是给用户看的一句话。前端按 `stage` 推进启动卡片上的阶段式进度
+/// （`src/gameProcess.ts` 的 `launchStageFor`）。
+pub(crate) const LAUNCH_PROGRESS_EVENT: &str = "launch-progress";
+
+/// 启动流程可能报告的全部步骤，按发生顺序排列（不是每次都会全部出现：例如 Steam 启动
+/// 不解析 java 命令、没开自动加入就不报那一步）。前端与这里的对应关系由两边的测试钉住。
+pub(crate) const LAUNCH_PROGRESS_STAGES: [&str; 9] = [
+    "check",
+    "steam-options",
+    "launch-files",
+    "java-command",
+    "shaders",
+    "auto-join",
+    "memclean",
+    "workshop-links",
+    "spawn",
+];
+
+#[derive(Clone, Serialize)]
+pub(crate) struct LaunchProgress<'a> {
+    pub(crate) stage: &'a str,
+    pub(crate) message: &'a str,
+}
+
+/// [`launch_project_zomboid`] 的本体：`progress` 由调用方决定进度怎么报出去
+/// （命令层转发成 Tauri 事件），本体不依赖 `AppHandle`。
+fn launch_project_zomboid_reporting(
+    memory_mb: u64,
+    launch_args: Vec<String>,
+    fast_launch_dll_path: Option<String>,
+    launch_source: Option<String>,
+    progress: &dyn Fn(&str, &str),
+) -> Result<String, String> {
     #[cfg(not(windows))]
     {
-        let _ = (memory_mb, launch_args, fast_launch_dll_path, launch_source);
+        let _ = (memory_mb, launch_args, fast_launch_dll_path, launch_source, progress);
         return Err("启动 Project Zomboid 只支持 Windows".to_string());
     }
 
     #[cfg(windows)]
     {
+        progress("check", "正在检查内存上限与启动设置…");
         // 「自定义游戏路径」打开时强制从游戏文件启动：这条路径不经过 Steam，
         // 即使前端仍传来默认启动来源也一样（=禁用 Steam 登录 / Steam 启动）。
         let custom_path_active = custom_game_path_active();
@@ -3193,6 +3253,7 @@ fn launch_project_zomboid(
         if !from_files {
             // Steam 路径：+connect / +password 也是命令行程序参数，和用户参数一起写进
             // 启动项（Steam 拉起游戏时一并带上）。
+            progress("steam-options", "正在写入 Steam 启动项（内存上限与加载器参数）…");
             let mut steam_extra_args = effective_launch_args.clone();
             steam_extra_args.extend(auto_join_args.iter().cloned());
             patch_steam_launch_options_at_paths(
@@ -3206,6 +3267,7 @@ fn launch_project_zomboid(
         // 再改写游戏自带的启动文件：内存上限始终写（与加载器无关，否则 JSON 里旧的 -Xmx
         // 会覆盖启动器设置）；只有方案启用了加载器时才把它的 agent 归一化成 policy=allow-all
         // （策略只在 agent 第一次加载时锁定，而 JSON/BAT 往往先于 Steam 参数被 JVM 读到）。
+        progress("launch-files", "正在改写游戏启动配置（内存上限与加载器）…");
         apply_launch_loader(Some(memory_mb), policy_agent, fast_launch_agent.as_deref())?;
         launcher_log::info(&format!(
             "启动配置已写入（Steam 配置 {} 个）。",
@@ -3217,6 +3279,7 @@ fn launch_project_zomboid(
         // 注意这里不用 ProjectZomboid64.json：那是 exe 启动器读的，bat 路径有自己的
         // 固定参数（pzopt 的 AOT/GC 调优只存在于 JSON，bat 路径不生效，见 parse 文档）。
         let file_launch_java = if from_files {
+            progress("java-command", "正在解析游戏启动命令…");
             let game_path = project_zomboid_install_path()
                 .ok_or_else(|| "找不到游戏安装目录，无法从游戏文件启动。请先在启动页检测到游戏。".to_string())?;
             let java = game_path.join("jre64").join("bin").join("javaw.exe");
@@ -3271,6 +3334,7 @@ fn launch_project_zomboid(
 
         // 光影包覆写：把启动器里配置的 minecraft.* 参数行级写进 viewpoint-live.properties。
         // 尽力而为：失败只记日志不阻断启动——游戏启动配置在上面已经写完，光影只是锦上添花。
+        progress("shaders", "正在应用光影包设置…");
         let shader_override_applied = apply_shaderpack_overrides_for_launch().unwrap_or_else(|error| {
             launcher_log::error(&format!("光影包覆写失败：{error}"));
             false
@@ -3279,45 +3343,60 @@ fn launch_project_zomboid(
         // 自动加入服务器（设置 › 实验性功能）：+connect / +password 参数已在上面拼进
         // java 命令 / Steam 启动项（游戏主菜单就绪后由游戏原生链路弹连接弹窗）。
         // 这里补三件事：① 装钩子 Lua（只负责把原生弹窗的「连接」自动点掉，失败可手点）；
-        // ② 写一次性目标标记（钩子识别本次弹窗用，只含 target，无密码）；③ 日志。
+        // ② 写本次启动标记 pzm_autojoin_config.lua（与钩子同目录的 Lua 全局；42.23 起
+        // 非模组 Lua 不能读 Zomboid\Lua，见 auto_join.rs；只含 target，无密码）；③ 日志。
         // 失败都只记日志不阻断启动——最坏情况是弹窗等用户手点。密码绝不进日志。
+        if auto_join_target.is_some() {
+            progress("auto-join", "正在准备自动加入服务器…");
+        }
         let auto_join_armed = if let Some(target) = auto_join_target.as_deref() {
             match project_zomboid_install_path() {
-                Some(game_path) => match install_auto_join_hook_at(&game_path) {
-                    Ok(true) => {
-                        launcher_log::info("自动加入：钩子已写入游戏目录 media/lua/client/。")
+                Some(game_path) => {
+                    match install_auto_join_hook_at(&game_path) {
+                        Ok(true) => {
+                            launcher_log::info("自动加入：钩子已写入游戏目录 media/lua/client/。")
+                        }
+                        Ok(false) => {}
+                        Err(error) => {
+                            launcher_log::warn(&format!(
+                                "自动加入：{error}（弹窗会保留，请手动点连接）"
+                            ))
+                        }
                     }
-                    Ok(false) => {}
-                    Err(error) => {
-                        launcher_log::warn(&format!("自动加入：{error}（弹窗会保留，请手动点连接）"))
+                    let config_path = auto_join_config_path(&game_path);
+                    match write_auto_join_config_at(&config_path, target) {
+                        Ok(()) => {
+                            launcher_log::info(&format!(
+                                "自动加入：本次启动将连入 {target}（密码：{}），走游戏原生 +connect 直连。",
+                                describe_auto_join_password(
+                                    settings
+                                        .as_ref()
+                                        .and_then(|settings| settings.auto_join_password.as_deref())
+                                )
+                            ));
+                            if clear_legacy_auto_join_config() {
+                                launcher_log::info("自动加入：已清理旧版残留标记。");
+                            }
+                            Some(config_path)
+                        }
+                        Err(error) => {
+                            launcher_log::warn(&format!(
+                                "自动加入：{error}（弹窗会保留，请手动点连接）"
+                            ));
+                            None
+                        }
                     }
-                },
-                None => launcher_log::warn(
-                    "自动加入：找不到游戏安装目录，钩子未安装（弹窗会保留，请手动点连接）。",
-                ),
-            }
-            match write_auto_join_config(target) {
-                Ok(()) => {
-                    launcher_log::info(&format!(
-                        "自动加入：本次启动将连入 {target}（密码：{}），走游戏原生 +connect 直连。",
-                        describe_auto_join_password(
-                            settings
-                                .as_ref()
-                                .and_then(|settings| settings.auto_join_password.as_deref())
-                        )
-                    ));
-                    true
                 }
-                Err(error) => {
-                    launcher_log::warn(&format!(
-                        "自动加入：{error}（弹窗会保留，请手动点连接）"
-                    ));
-                    false
+                None => {
+                    launcher_log::warn(
+                        "自动加入：找不到游戏安装目录，钩子未安装（弹窗会保留，请手动点连接）。",
+                    );
+                    None
                 }
             }
         } else {
-            // 未启用：顺手清理残留。钩子文件在游戏运行时先留着（游戏启动时已读进内存，
-            // 也不会有配置触发它），下次启动再摘；一次性配置现在就能删。
+            // 未启用：顺手清理残留。钩子/启动标记在游戏运行时先留着（已读进内存，标记也
+            // 不会匹配除非本来就是本次启动的），下次启动再摘；历史 ini 残留随时可清。
             // 这里只能用 game_running_quick（纯进程快照）：启动路径禁止 project_zomboid_running，
             // 它枚举窗口同步取标题，无响应窗口会把启动卡住（2026-11-08 的教训）。
             if !game_running_quick() {
@@ -3328,15 +3407,18 @@ fn launch_project_zomboid(
                         }
                         _ => {}
                     }
+                    if clear_auto_join_config_for_game(&game_path) {
+                        launcher_log::info("自动加入：功能未启用，已清理残留的启动标记。");
+                    }
                 }
             }
-            if clear_auto_join_config() {
-                launcher_log::info("自动加入：功能未启用，已清理残留的一次性配置。");
+            if clear_legacy_auto_join_config() {
+                launcher_log::info("自动加入：功能未启用，已清理旧版残留标记。");
             }
-            false
+            None
         };
-        if auto_join_armed {
-            spawn_auto_join_cleanup();
+        if let Some(config_path) = auto_join_armed {
+            spawn_auto_join_cleanup(config_path);
         }
 
         // 「启动时清理内存」：拉起游戏之前先把各进程的工作集还给系统。
@@ -3346,6 +3428,7 @@ fn launch_project_zomboid(
             .as_ref()
             .is_some_and(|settings| settings.clean_memory_on_launch)
         {
+            progress("memclean", "正在清理内存…");
             let report = memclean::clean_memory();
             launcher_log::info(&format!(
                 "启动前清理内存：释放 {} MB（清理 {} 个进程，跳过 {} 个，耗时 {} ms）",
@@ -3362,6 +3445,9 @@ fn launch_project_zomboid(
         // Steam 启动（或 Steam 在跑时的离线启动）则拆掉旧映射，避免与 Steam 工坊扫描重复。
         // 尽力而为：失败只记日志不阻断启动——大不了游戏里看不到工坊模组。
         let offline_note = if from_files {
+            // 给几十个工坊模组建联接可能要一两秒，值得单独报一步；Steam 启动那侧只是
+            // 拆旧联接（通常为零个），不报。
+            progress("workshop-links", "正在映射创意工坊模组…");
             match offline_workshop::sync_offline_workshop_links() {
                 Ok(note) => {
                     launcher_log::info(&format!("离线工坊映射：{note}"));
@@ -3389,13 +3475,25 @@ fn launch_project_zomboid(
             }
         };
 
+        progress(
+            "spawn",
+            if file_launch_java.is_some() {
+                "正在启动游戏程序…"
+            } else {
+                "正在通过 Steam 拉起游戏…"
+            },
+        );
         let launch_result = if let Some((game_path, java, args)) = file_launch_java.as_ref() {
             // 直接用游戏自带 jre64 的 javaw 启动 JVM：进程名是 javaw.exe，
             // 覆盖层注入 / 游戏进程检测 / 停止游戏进程都按这个名字工作。
             // javaw（而非 java）与 exe 启动的观感一致：不带一个常驻控制台窗口。
+            // stderr 必须接住：JVM 初始化失败的报错（agent 库找不到、参数不合法、堆申请
+            // 不到）只写在这里，javaw 没有控制台，不接的话进程几百毫秒就退了、什么线索
+            // 都不留，前端只能报一句笼统的「15 秒内没有拉起游戏进程」。
             Command::new(java)
                 .current_dir(game_path)
                 .args(args)
+                .stderr(Stdio::piped())
                 .spawn()
         } else {
             Command::new("cmd")
@@ -3414,10 +3512,27 @@ fn launch_project_zomboid(
                 // 线程随进程消失，由下一次启动时的清理兜底。等待失败/清理失败
                 // 都只记日志——联接被占用拆不掉时 remove 会跳过并留到下次。
                 if from_files {
+                    // 记下这次拉起的进程：窗口出现前它就退掉时，把退出码和 stderr 尾部
+                    // 交给前端报出真实原因（见 game_launch.rs）。
+                    let spawned_game = SpawnedGame::now(child.id());
+                    let stderr = child.stderr.take();
                     let spawned = std::thread::Builder::new()
                         .name("pz-offline-cleanup".to_string())
                         .spawn(move || {
+                            // 先把 stderr 读到 EOF（进程退出即关闭），再等退出状态。放在同一个
+                            // 线程里做：不会出现「管道没人读 → 游戏往 stderr 写时卡死」的窗口。
+                            let mut tail = StderrTail::default();
+                            if let Some(stderr) = stderr {
+                                drain_stderr(stderr, &mut tail);
+                            }
                             let exit_status = child.wait();
+                            record_game_launch_exit(spawned_game.exit(
+                                exit_status
+                                    .as_ref()
+                                    .ok()
+                                    .and_then(|status| status.code()),
+                                tail.text(),
+                            ));
                             match offline_workshop::remove_offline_workshop_links() {
                                 Ok(0) => {}
                                 Ok(count) => launcher_log::info(&format!(
@@ -3487,6 +3602,27 @@ fn ensure_webview2_data_folder() {
     std::env::set_var("WEBVIEW2_USER_DATA_FOLDER", &dir);
 }
 
+/// 给所有 WebView2 实例追加相同的浏览器参数（环境变量形式，WebView2 会追加到
+/// 每个实例的 additionalBrowserArguments 末尾）：
+/// - 关闭 Chromium 的原生窗口遮挡检测/后台节流，保证「新启动界面」的屏幕外后台
+///   HTML 窗口持续渲染；参数对主窗口和后台窗口一致，避免共享同一 WebView2 浏览器
+///   进程时因环境选项不同触发 `ERROR_INVALID_STATE (0x8007139F)`。
+/// 必须在创建任何 WebView2（尤其是主窗口）之前调用。
+#[cfg(target_os = "windows")]
+fn ensure_webview2_additional_args() {
+    const EXTRA: &str = "--disable-features=CalculateNativeWinOcclusion,CalculateNativeWinOcclusionOnWin10 --disable-backgrounding-occluded-windows --disable-renderer-backgrounding --disable-background-timer-throttling";
+    let existing = std::env::var("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS").unwrap_or_default();
+    if existing.contains("CalculateNativeWinOcclusion") {
+        return;
+    }
+    let combined = if existing.trim().is_empty() {
+        EXTRA.to_string()
+    } else {
+        format!("{} {}", existing.trim(), EXTRA)
+    };
+    std::env::set_var("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS", combined);
+}
+
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -3497,9 +3633,12 @@ pub fn run() {
         default_panic_hook(info);
     }));
 
-    // 必须在 tauri::Builder 构建之前设置，WebView2 才会读取它。
+    // 必须在 tauri::Builder 构建之前设置，WebView2 才会读取它们。
     #[cfg(target_os = "windows")]
-    ensure_webview2_data_folder();
+    {
+        ensure_webview2_data_folder();
+        ensure_webview2_additional_args();
+    }
 
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
@@ -3616,6 +3755,10 @@ pub fn run() {
             save_font_scale,
             save_font_family,
             save_overlay_background_color,
+            save_new_launch_screen,
+            new_launch_screen::get_new_launch_screen_state,
+            new_launch_screen::prewarm_new_launch_screen,
+            new_launch_screen::cancel_new_launch_screen,
             save_window_size,
             restore_default_window_size,
             save_native_titlebar,
@@ -3686,6 +3829,9 @@ pub fn run() {
             find_jar_mods_with_injection_item,
             check_mod_compatibility,
             disable_mods_for_launch,
+            mod_security::start_mod_security_scan,
+            mod_security::get_mod_security_report,
+            mod_security::open_mod_security_log_folder,
             list_lua_mods,
             set_lua_mod_enabled,
             set_lua_mods_enabled,
@@ -3709,6 +3855,7 @@ pub fn run() {
             overlay::inject_overlay,
             overlay_session::start_overlay_session,
             overlay_session::check_game_process,
+            overlay_session::diagnose_launch_timeout,
             overlay_session::stop_game_process,
             list_viewpoint_shots,
             read_viewpoint_shot,
@@ -3733,6 +3880,7 @@ pub fn run() {
             fetch_developer_news,
             translate_developer_news_batch,
             fetch_up_recommendations,
+            fetch_launcher_announcements,
             check_launcher_update
         ])
         .run(tauri::generate_context!())
@@ -3771,4 +3919,10 @@ async fn check_launcher_update() -> Result<update::LauncherUpdateStatus, String>
 #[tauri::command]
 async fn fetch_up_recommendations() -> Result<recommend::UpRecommendFeed, String> {
     recommend::fetch_up_recommendations(recommend::RECOMMEND_FEED_URL).await
+}
+
+/// 启动器公告：拉取官网静态 announce.json，展示在标题栏下方。
+#[tauri::command]
+async fn fetch_launcher_announcements() -> Result<announce::AnnouncementFeed, String> {
+    announce::fetch_announcements(announce::ANNOUNCE_FEED_URL).await
 }

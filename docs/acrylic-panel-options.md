@@ -12,7 +12,7 @@
 | --- | --- | --- |
 | `.pz-launch-account` | `blur(28px) saturate(160%)` | Steam 账户面板 |
 | `.pz-launch-command-toolbar .pz-launch-icon-button` | `blur(16px) saturate(160%)` | 设置 / 详情两个图标按钮 |
-| `.pz-launch-settings-popover`, `.pz-launch-details-popover` | `blur(18px)` | 两个上弹面板（底色 0.96，本来几乎不透明） |
+| `.pz-launch-details-popover` | `blur(18px)` | 详情上弹面板（底色 0.96，本来几乎不透明） |
 | `.pz-launch-workshop-info-toggle` | `blur(14px) saturate(130%)` | 创意工坊胶囊的开关 |
 | `.pz-launch-workshop-info-details` | `blur(14px) saturate(130%)` | 创意工坊胶囊展开的内容 |
 

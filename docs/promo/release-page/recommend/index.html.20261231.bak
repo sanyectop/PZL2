@@ -2,9 +2,10 @@
 <html lang="zh-CN" data-theme="light">
 <head>
 <meta charset="UTF-8" />
+<base href="/" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>UP 推荐 — PZManager</title>
-<meta name="description" content="PZManager UP 推荐：Project Zomboid 工具、B 站视频与创作者内容推荐。数据由 recommend.json 提供，手动更新。" />
+<title>UP 推荐 — PZL2</title>
+<meta name="description" content="PZL2 UP 推荐：Project Zomboid 工具、B 站视频与创作者内容推荐。数据由 recommend.json 提供，手动更新。" />
 <meta name="referrer" content="no-referrer" />
 <link rel="icon" type="image/png" href="pzm-logo.png" />
 <link rel="apple-touch-icon" href="pzm-logo.png" />
@@ -195,16 +196,18 @@
   .section-head h2 { font-size: 20px; font-weight: 800; display: flex; align-items: center; gap: 10px; }
   .section-head h2 i { color: var(--accent); }
   .section-note { color: var(--text-dim); font-size: 12.5px; }
-  .ad-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; }
+  /* 推广位：桌面端最多并排两张（双推广图），单张 16:9、最宽 373px（品牌规范 373×210）；窄屏退回单列。 */
+  .ad-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 373px)); gap: 16px; justify-content: start; }
   .ad-card {
     position: relative; overflow: hidden;
     display: flex; flex-direction: column; justify-content: space-between; gap: 18px;
-    aspect-ratio: 16 / 9; min-height: 0; max-width: calc(560px * 2 / 3); width: 100%;
+    aspect-ratio: 16 / 9; min-height: 0; max-width: 373px; width: 100%;
     justify-self: start; padding: 22px;
+    border: 1px solid rgba(17, 24, 39, 0.08);
     border-radius: 18px; color: #fff;
     background-size: cover; background-position: center;
     box-shadow: 0 10px 30px rgba(17, 24, 39, 0.18);
-    transition: transform 0.2s ease, box-shadow 0.2s ease;
+    transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
     isolation: isolate;
   }
   .ad-card::after {
@@ -218,26 +221,197 @@
     position: absolute; inset: 0; width: 100%; height: 100%;
     object-fit: cover;
   }
+  /* 图片缺失或加载失败时退回渐变 + 文案，封面不参与布局。 */
+  .ad-card:not(.is-image) .ad-card-cover { display: none; }
   .ad-card.is-image .ad-top {
     position: absolute; z-index: 1; top: 12px; left: 12px; right: 12px;
+    align-items: flex-start;
   }
   .ad-card.is-image .ad-body { display: none; }
   .ad-card:hover { transform: translateY(-4px); box-shadow: 0 16px 40px rgba(17, 24, 39, 0.25); }
+  /* 深色模式：推广图多为深色底，用细描边 + 更深投影把卡片从页面背景里托出来；角标换成玻璃底，避免糊在图上看不清。 */
+  html[data-theme="dark"] .ad-card {
+    border-color: rgba(255, 255, 255, 0.1);
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
+  }
+  html[data-theme="dark"] .ad-card:hover { box-shadow: 0 18px 46px rgba(0, 0, 0, 0.62); }
+  html[data-theme="dark"] .ad-badge {
+    background: rgba(10, 14, 18, 0.6);
+    border-color: rgba(255, 255, 255, 0.26);
+    backdrop-filter: blur(6px);
+  }
   .ad-card[data-accent="blue"] { background-image: linear-gradient(135deg, #2b7de0, #7c5cff); }
   .ad-card[data-accent="violet"] { background-image: linear-gradient(135deg, #7c5cff, #e05cb0); }
   .ad-card[data-accent="cyan"] { background-image: linear-gradient(135deg, #0e9aa7, #2b7de0); }
   .ad-card[data-accent="orange"] { background-image: linear-gradient(135deg, #e07b2b, #e04b7c); }
   .ad-card[data-accent="green"] { background-image: linear-gradient(135deg, #1f9d62, #0e9aa7); }
   .ad-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+  .ad-top > i { flex: 0 0 auto; opacity: 0.8; font-size: 13px; }
+  /* 角标与标签同一行：标签紧跟在角标右侧依次排开，超出时换行。 */
+  .ad-badges { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; min-width: 0; }
   .ad-badge {
-    display: inline-flex; align-items: center; gap: 6px;
+    display: inline-flex; align-items: center; gap: 6px; white-space: nowrap;
     padding: 4px 10px; border-radius: 999px;
     background: rgba(255, 255, 255, 0.2); border: 1px solid rgba(255, 255, 255, 0.35);
     font-size: 11.5px; font-weight: 700; letter-spacing: 0.06em;
   }
-  .ad-top .fa-arrow-up-right-from-square { opacity: 0.8; font-size: 13px; }
   .ad-card h3 { font-size: 19px; font-weight: 800; line-height: 1.35; }
   .ad-card p { font-size: 13.5px; color: rgba(255, 255, 255, 0.86); margin-top: 6px; }
+  .ad-tag {
+    display: inline-flex; align-items: center; white-space: nowrap;
+    padding: 3px 9px; border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.24); background: rgba(255, 255, 255, 0.16);
+    color: #fff; font-size: 11.5px; font-weight: 600; line-height: 1.5;
+  }
+  /* 有封面图时角标/标签随页面主题换色：浅色模式用浅底深字胶囊，深色模式用深色玻璃底白字，
+   *  分别贴合浅色/深色两张宣传图，都不糊在图上。 */
+  .ad-card.is-image .ad-badge,
+  .ad-card.is-image .ad-tag {
+    background: rgba(255, 255, 255, 0.88);
+    border-color: rgba(17, 24, 39, 0.12);
+    color: #1a1d23;
+    box-shadow: 0 4px 14px rgba(17, 24, 39, 0.14);
+    backdrop-filter: blur(6px);
+  }
+  .ad-card.is-image .ad-badge { padding: 3px 7px; font-size: 10.5px; }
+  /* 有标签时角标只留文字，省出宽度让 4 个标签与角标在 373px 卡片里保持同一行。 */
+  .ad-card.is-image .ad-badge i { display: none; }
+  .ad-card.is-image .ad-tag { padding: 2px 6px; font-size: 10.5px; }
+  .ad-card.is-image .ad-badge + .ad-tag { color: #2f7d3c; border-color: rgba(78, 158, 86, 0.4); }
+  /* 右上角图标也加同款圆底，浅底宣传图上不再“消失”。 */
+  .ad-card.is-image .ad-top > i {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 26px; height: 26px; border-radius: 999px;
+    background: rgba(255, 255, 255, 0.88); border: 1px solid rgba(17, 24, 39, 0.12);
+    color: #1a1d23; opacity: 1; font-size: 11px; backdrop-filter: blur(6px);
+    box-shadow: 0 4px 14px rgba(17, 24, 39, 0.14);
+  }
+  html[data-theme="dark"] .ad-card.is-image .ad-badge,
+  html[data-theme="dark"] .ad-card.is-image .ad-tag {
+    background: rgba(8, 12, 16, 0.64);
+    border-color: rgba(255, 255, 255, 0.24);
+    color: #fff;
+    box-shadow: none;
+  }
+  html[data-theme="dark"] .ad-card.is-image .ad-badge + .ad-tag {
+    color: #B7E8A3;
+    border-color: rgba(183, 232, 163, 0.5);
+  }
+  html[data-theme="dark"] .ad-card.is-image .ad-top > i {
+    background: rgba(8, 12, 16, 0.64);
+    border-color: rgba(255, 255, 255, 0.24);
+    color: #fff;
+    box-shadow: none;
+  }
+
+  /* ---------- 推广配置选择弹窗（点击推广图后弹出，CoopRank 品牌配色） ---------- */
+  html.cc-lock, html.cc-lock body { overflow: hidden; }
+  .cc-modal {
+    position: fixed; inset: 0; z-index: 100;
+    display: flex; padding: 20px; overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  .cc-modal[hidden] { display: none; }
+  .cc-backdrop { position: fixed; inset: 0; background: rgba(4, 6, 8, 0.74); }
+  .cc-dialog {
+    position: relative; z-index: 1; margin: auto;
+    width: min(560px, 100%); max-height: none;
+    padding: 22px 22px 20px; border-radius: 20px;
+    background: #06080A; color: #F4F6F8;
+    border: 1px solid rgba(183, 232, 163, 0.32);
+    box-shadow: 0 24px 70px rgba(0, 0, 0, 0.55);
+    font-family: "Inter", "IBM Plex Sans", "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    text-align: left;
+    animation: ccIn 0.2s ease both;
+  }
+  @keyframes ccIn { from { opacity: 0; transform: translateY(10px) scale(0.98); } to { opacity: 1; transform: none; } }
+  .cc-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .cc-brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
+  .cc-brand svg { width: 34px; height: 34px; flex: 0 0 auto; }
+  .cc-brand-name { color: #fff; font-size: 13px; font-weight: 800; letter-spacing: 0.16em; }
+  .cc-brand-tag {
+    margin-left: 2px; padding: 2px 8px; border-radius: 999px;
+    border: 1px solid rgba(183, 232, 163, 0.45); background: rgba(183, 232, 163, 0.14);
+    color: #B7E8A3; font-family: "JetBrains Mono", Consolas, monospace;
+    font-size: 10.5px; font-weight: 700; letter-spacing: 0.1em;
+  }
+  .cc-close {
+    flex: 0 0 auto; width: 34px; height: 34px; border-radius: 10px;
+    border: 1px solid rgba(255, 255, 255, 0.14); background: rgba(255, 255, 255, 0.05);
+    color: #9AA5B1; cursor: pointer; font-size: 18px; line-height: 1;
+    transition: color 0.15s ease, border-color 0.15s ease;
+  }
+  .cc-close:hover { color: #fff; border-color: rgba(183, 232, 163, 0.5); }
+  .cc-close:focus-visible { outline: 2px solid #B7E8A3; outline-offset: 2px; }
+  .cc-dialog h3 { margin-top: 16px; color: #fff; font-size: 22px; font-weight: 800; line-height: 1.3; }
+  .cc-sub { margin-top: 6px; color: #9AA5B1; font-size: 13px; line-height: 1.6; }
+  .cc-region {
+    display: inline-flex; align-items: center; gap: 7px;
+    margin-top: 12px; padding: 5px 11px; border-radius: 999px;
+    border: 1px solid rgba(183, 232, 163, 0.3); background: rgba(183, 232, 163, 0.08);
+    color: #D7F5CA; font-size: 12px; font-weight: 600;
+  }
+  .cc-region i { color: #B7E8A3; font-size: 11px; }
+  .cc-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 14px; }
+  .cc-option {
+    position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: 2px;
+    padding: 12px 13px; text-align: left; color: inherit; cursor: pointer;
+    border-radius: 14px; border: 1px solid rgba(255, 255, 255, 0.1);
+    background: rgba(255, 255, 255, 0.03);
+    transition: border-color 0.15s ease, background 0.15s ease;
+  }
+  .cc-option:hover { border-color: rgba(183, 232, 163, 0.45); background: rgba(255, 255, 255, 0.05); }
+  .cc-option:focus-visible { outline: 2px solid #B7E8A3; outline-offset: 2px; }
+  .cc-option[aria-checked="true"] { border-color: rgba(183, 232, 163, 0.75); background: rgba(183, 232, 163, 0.1); }
+  .cc-option-top { display: flex; align-items: center; gap: 8px; width: 100%; }
+  .cc-option-name { color: #fff; font-size: 18px; font-weight: 800; letter-spacing: 0.01em; }
+  .cc-option-badge {
+    margin-left: auto; padding: 2px 8px; border-radius: 999px;
+    background: #B7E8A3; color: #06080A; font-size: 10.5px; font-weight: 800;
+  }
+  .cc-option-check {
+    width: 16px; height: 16px; margin-left: auto; flex: 0 0 auto; border-radius: 50%;
+    border: 1.5px solid rgba(255, 255, 255, 0.28);
+    transition: border-color 0.15s ease, background 0.15s ease;
+  }
+  .cc-option-badge + .cc-option-check { margin-left: 0; }
+  .cc-option[aria-checked="true"] .cc-option-check {
+    border-color: #B7E8A3;
+    background: radial-gradient(circle at center, #B7E8A3 0 45%, transparent 50%);
+  }
+  .cc-option-players { margin-top: 2px; color: #B7E8A3; font-size: 12px; font-weight: 700; }
+  .cc-option-spec { color: #C9D1DA; font-size: 12px; }
+  .cc-option-note { color: #8B949E; font-size: 11.5px; }
+  .cc-note { margin-top: 12px; color: #8B949E; font-size: 11.5px; line-height: 1.6; }
+  .cc-actions { display: flex; gap: 10px; margin-top: 16px; }
+  .cc-btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+    height: 42px; padding: 0 18px; border-radius: 999px;
+    font-size: 13.5px; font-weight: 700; cursor: pointer;
+    border: 1px solid transparent;
+    transition: transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease;
+  }
+  .cc-btn:focus-visible { outline: 2px solid #B7E8A3; outline-offset: 2px; }
+  .cc-btn-ghost { border-color: rgba(255, 255, 255, 0.14); background: transparent; color: #C9D1DA; }
+  .cc-btn-ghost:hover { border-color: rgba(255, 255, 255, 0.3); color: #fff; }
+  .cc-btn-primary { flex: 1; background: #B7E8A3; color: #06080A; }
+  .cc-btn-primary:hover { transform: translateY(-1px); box-shadow: 0 10px 26px rgba(183, 232, 163, 0.28); }
+  .cc-btn-primary small {
+    padding: 2px 8px; border-radius: 999px; background: rgba(6, 8, 10, 0.12);
+    font-size: 11.5px; font-weight: 800;
+  }
+  /* 窄屏 / 桌面客户端内嵌窄窗口：收紧留白，选项保持两列（390px 宽也能一屏看全），更窄时才改单列。 */
+  @media (max-width: 560px) {
+    .cc-modal { padding: 12px; }
+    .cc-dialog { padding: 18px 16px 16px; border-radius: 18px; }
+    .cc-options { gap: 8px; }
+    .cc-option { padding: 10px 11px; }
+  }
+  @media (max-width: 359px) {
+    .cc-options { grid-template-columns: 1fr; }
+    .cc-actions { flex-direction: column-reverse; }
+    .cc-btn { width: 100%; }
+  }
 
   .rec-section { margin-top: 46px; }
   .rec-section .section-sub { color: var(--text-dim); font-size: 13.5px; margin-top: -8px; margin-bottom: 16px; }
@@ -434,6 +608,9 @@
   }
   @media (max-width: 680px) {
     .rec-card { flex-basis: 100%; }
+    .ad-badges { gap: 3px; }
+    .ad-card.is-image .ad-badge { padding: 2px 6px; font-size: 10px; }
+    .ad-card.is-image .ad-tag { padding: 2px 5px; font-size: 10px; }
   }
   @media (max-width: 640px) {
     .nav-links a:not(.nav-cta) { display: none; }
@@ -449,13 +626,13 @@
 
 <nav class="topnav">
   <div class="wrap nav-inner">
-    <a class="nav-brand" href="index.html"><img src="pzm-logo.png" alt="" />PZMANAGER</a>
+    <a class="nav-brand" href="index.html"><img src="pzm-logo.png" alt="" />PZL2</a>
     <div class="nav-links">
       <a class="nav-secondary" href="index.html#features">功能</a>
       <a class="nav-secondary" href="index.html#screenshots">界面</a>
       <a class="nav-secondary" href="docs.html">文档</a>
-      <a class="nav-current" href="recommend.html" aria-current="page">UP 推荐</a>
-      <a href="https://github.com/sanyectop/pzmanager-main" target="_blank" rel="noopener" title="GitHub"><i class="fa-brands fa-github"></i> GitHub</a>
+      <a class="nav-current" href="/recommend/" aria-current="page">UP 推荐</a>
+      <a href="https://github.com/sanyectop/PZL2" target="_blank" rel="noopener" title="GitHub"><i class="fa-brands fa-github"></i> GitHub</a>
       <a href="https://ifdian.net/a/sanyee" target="_blank" rel="noopener" title="爱发电 · 叁葉" class="afdian-link"><i class="fa-solid fa-mug-hot"></i> 爱发电</a>
       <button class="theme-btn" id="themeBtn" title="切换主题"><i class="fa-solid fa-moon"></i></button>
       <a class="nav-cta" href="index.html#downloads">下载</a>
@@ -524,7 +701,7 @@
         <span class="mark">✓</span>
         <div>
           <strong>推广明确标注</strong>
-          <p>广告始终标「广告」，与手动整理的内容分开。</p>
+          <p>推广始终标「广告 / 合作」，与手动整理的内容分开。</p>
         </div>
       </div>
     </div>
@@ -539,12 +716,12 @@
     <div class="links">
       <a href="index.html">首页</a>
       <a href="docs.html">文档</a>
-      <a href="recommend.html">UP 推荐</a>
-      <a href="https://github.com/sanyectop/pzmanager-main" target="_blank" rel="noopener">GitHub 仓库</a>
+      <a href="/recommend/">UP 推荐</a>
+      <a href="https://github.com/sanyectop/PZL2" target="_blank" rel="noopener">GitHub 仓库</a>
       <a href="https://ifdian.net/a/sanyee" target="_blank" rel="noopener">爱发电 · 支持作者</a>
       <a href="policy.html">隐私协议</a>
     </div>
-    <p>PZManager © 2026 叁葉 · 本工具为社区作品,与 Project Zomboid 及 The Indie Stone 无官方关联。</p>
+    <p>PZL2 © 2026 叁葉 · 本工具为社区作品,与 Project Zomboid 及 The Indie Stone 无官方关联。</p>
   </div>
 </footer>
 
@@ -552,10 +729,13 @@
   /* ---------- 主题切换(默认亮色) ---------- */
   const themeBtn = document.getElementById("themeBtn");
   const themeIcon = themeBtn.querySelector("i");
+  /** 推广卡片的封面状态（浅色图 / 深色图 / 加载失败的图），主题切换时原地换图不重绘卡片。 */
+  const adCovers = [];
   function applyTheme(t) {
     document.documentElement.dataset.theme = t;
     localStorage.setItem("pzm-theme", t);
     themeIcon.className = t === "dark" ? "fa-solid fa-sun" : "fa-solid fa-moon";
+    syncAdCovers();
   }
   applyTheme(document.documentElement.dataset.theme);
   themeBtn.addEventListener("click", () => {
@@ -602,10 +782,229 @@
     return node;
   };
 
+  /** 按当前主题挑封面：深色模式优先 imageDark，浅色模式优先 image；
+   *  没有对应图或该图加载失败时回退到另一张，两张都不可用就退回渐变卡片 + 标题简介。 */
+  function pickAdCover(entry) {
+    const darkMode = document.documentElement.dataset.theme === "dark";
+    const { light, dark, failed } = entry;
+    const usable = (src) => Boolean(src) && !failed.has(src);
+    const order = darkMode ? [dark, light] : [light, dark];
+    return order.find(usable) ?? null;
+  }
+
+  function syncAdCovers() {
+    adCovers.forEach((entry) => {
+      const { card, cover } = entry;
+      const src = pickAdCover(entry);
+      if (!src) {
+        card.classList.remove("is-image");
+        cover.removeAttribute("src");
+        return;
+      }
+      card.classList.add("is-image");
+      if (cover.getAttribute("src") !== src) cover.src = src;
+    });
+  }
+
+  /* ---------- 推广配置选择弹窗 ----------
+   *  带 configSelector 的广告点击卡片不直接跳转，先弹出配置选择框；确认后在新标签页打开 ad.url（专属链接）。
+   *  纯静态 DOM 实现、不用 backdrop-filter（WebView2 内嵌 iframe 重采样会闪白块），窄窗口自动改单列。 */
+  const CONFIG_STORAGE_PREFIX = "pzm-ad-config:";
+  const CC_LOGO_SVG = '<svg viewBox="0 0 64 64" fill="none" aria-hidden="true"><rect width="64" height="64" rx="16" fill="#0A0E12"/><rect x="1.25" y="1.25" width="61.5" height="61.5" rx="14.75" stroke="#B7E8A3" stroke-opacity="0.45" stroke-width="1.5"/><g transform="translate(32 32) scale(0.82) translate(-32 -32)"><path d="M 49.32 24.57 A 21.5 21.5 0 1 1 39.43 14.68 L 34.55 18.14 A 16.5 16.5 0 1 0 45.86 29.45 Z" fill="#FFFFFF"/><path d="M 55.5 8.5 L 20.5 31 L 31.5 32.5 L 33 43.5 Z" fill="#B7E8A3"/><circle cx="23.5" cy="40.5" r="3.4" fill="#FFFFFF"/></g></svg>';
+  const configState = { ad: null, optionId: null, opener: null, modal: null };
+
+  /** 广告是否需要先弹配置选择框（configSelector.options 非空才生效）。 */
+  function adConfigSelector(ad) {
+    const cfg = ad && typeof ad.configSelector === "object" ? ad.configSelector : null;
+    const options = cfg && Array.isArray(cfg.options) ? cfg.options.filter((opt) => textOf(opt?.id) && textOf(opt?.name)) : [];
+    return options.length ? { ...cfg, options } : null;
+  }
+
+  function ensureConfigModal() {
+    if (configState.modal) return configState.modal;
+    const root = el("div", "cc-modal");
+    root.id = "ccModal";
+    root.hidden = true;
+    root.setAttribute("role", "dialog");
+    root.setAttribute("aria-modal", "true");
+    root.setAttribute("aria-labelledby", "ccTitle");
+
+    const backdrop = el("div", "cc-backdrop");
+    const dialog = el("div", "cc-dialog");
+
+    const head = el("div", "cc-head");
+    const brand = el("div", "cc-brand");
+    const logo = el("span");
+    logo.innerHTML = CC_LOGO_SVG;
+    brand.append(logo, el("span", "cc-brand-name", "COOPRANK"), el("span", "cc-brand-tag", "CLOUD"));
+    const closeBtn = el("button", "cc-close", "×");
+    closeBtn.type = "button";
+    closeBtn.setAttribute("aria-label", "关闭");
+    closeBtn.setAttribute("data-cc-close", "");
+    head.append(brand, closeBtn);
+
+    const title = el("h3", "", "选择开服配置");
+    title.id = "ccTitle";
+    const sub = el("p", "cc-sub");
+    const region = el("div", "cc-region");
+    const regionText = el("span");
+    const regionIcon = document.createElement("i");
+    regionIcon.className = "fa-solid fa-location-dot";
+    region.append(regionIcon, regionText);
+    const options = el("div", "cc-options");
+    options.setAttribute("role", "radiogroup");
+    options.setAttribute("aria-labelledby", "ccTitle");
+    const note = el("p", "cc-note");
+
+    const actions = el("div", "cc-actions");
+    const cancelBtn = el("button", "cc-btn cc-btn-ghost", "取消");
+    cancelBtn.type = "button";
+    cancelBtn.setAttribute("data-cc-close", "");
+    const confirmBtn = el("button", "cc-btn cc-btn-primary");
+    confirmBtn.type = "button";
+    const confirmText = el("span");
+    const confirmPick = el("small");
+    const arrow = document.createElement("i");
+    arrow.className = "fa-solid fa-arrow-right";
+    confirmBtn.append(confirmText, confirmPick, arrow);
+    actions.append(cancelBtn, confirmBtn);
+
+    dialog.append(head, title, sub, region, options, note, actions);
+    root.append(backdrop, dialog);
+    document.body.append(root);
+
+    root.addEventListener("click", (event) => {
+      if (event.target === root || event.target.closest("[data-cc-close]")) closeConfigModal();
+    });
+    confirmBtn.addEventListener("click", () => {
+      const ad = configState.ad;
+      if (!ad) return;
+      const url = safeUrl(ad.url);
+      if (!url) return;
+      // 用户手势内同步开新标签页；被拦截（或 WebView 不支持 window.open）时退回当前页跳转。
+      const opened = window.open(url, "_blank");
+      if (opened) {
+        try { opened.opener = null; } catch {}
+      } else {
+        window.location.href = url;
+      }
+      closeConfigModal();
+    });
+    document.addEventListener("keydown", (event) => {
+      if (root.hidden) return;
+      if (event.key === "Escape") {
+        event.preventDefault();
+        closeConfigModal();
+        return;
+      }
+      if (event.key === "Tab") {
+        const focusables = Array.from(dialog.querySelectorAll("button:not([disabled])"));
+        if (!focusables.length) return;
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        if (event.shiftKey && document.activeElement === first) {
+          event.preventDefault();
+          last.focus();
+        } else if (!event.shiftKey && document.activeElement === last) {
+          event.preventDefault();
+          first.focus();
+        }
+      }
+    });
+
+    configState.modal = { root, dialog, title, sub, region, regionText, options, note, confirmText, confirmPick, closeBtn };
+    return configState.modal;
+  }
+
+  function markConfigOption(optionId, persist) {
+    const modal = configState.modal;
+    if (!modal) return;
+    const buttons = Array.from(modal.options.querySelectorAll(".cc-option"));
+    buttons.forEach((btn) => {
+      const active = btn.dataset.optionId === optionId;
+      btn.setAttribute("aria-checked", active ? "true" : "false");
+      btn.tabIndex = active ? 0 : -1;
+      if (active) modal.confirmPick.textContent = btn.dataset.optionName || "";
+    });
+    configState.optionId = optionId;
+    if (persist && configState.ad) {
+      try { localStorage.setItem(CONFIG_STORAGE_PREFIX + textOf(configState.ad.id, "cooprank"), optionId); } catch {}
+    }
+  }
+
+  function openConfigModal(ad) {
+    const cfg = adConfigSelector(ad);
+    if (!cfg) return;
+    const modal = ensureConfigModal();
+    configState.ad = ad;
+    configState.opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    modal.title.textContent = textOf(cfg.title, "选择开服配置");
+    modal.sub.textContent = textOf(cfg.subtitle);
+    modal.sub.hidden = !textOf(cfg.subtitle);
+    modal.region.hidden = !textOf(cfg.region);
+    modal.regionText.textContent = textOf(cfg.region);
+    modal.note.textContent = textOf(cfg.note);
+    modal.note.hidden = !textOf(cfg.note);
+    modal.confirmText.textContent = textOf(cfg.confirm, "前往 CoopRank");
+    modal.options.textContent = "";
+
+    let saved = null;
+    try { saved = localStorage.getItem(CONFIG_STORAGE_PREFIX + textOf(ad.id, "cooprank")); } catch {}
+    const initial = cfg.options.find((opt) => opt.id === saved) || cfg.options.find((opt) => opt.default) || cfg.options[0];
+
+    cfg.options.forEach((opt) => {
+      const btn = el("button", "cc-option");
+      btn.type = "button";
+      btn.setAttribute("role", "radio");
+      btn.dataset.optionId = opt.id;
+      btn.dataset.optionName = textOf(opt.name);
+      const top = el("span", "cc-option-top");
+      top.append(el("span", "cc-option-name", textOf(opt.name)));
+      if (textOf(opt.badge)) top.append(el("span", "cc-option-badge", textOf(opt.badge)));
+      top.append(el("span", "cc-option-check"));
+      btn.append(top);
+      if (textOf(opt.players)) btn.append(el("span", "cc-option-players", textOf(opt.players)));
+      if (textOf(opt.spec)) btn.append(el("span", "cc-option-spec", textOf(opt.spec)));
+      if (textOf(opt.note)) btn.append(el("span", "cc-option-note", textOf(opt.note)));
+      btn.addEventListener("click", () => markConfigOption(opt.id, true));
+      btn.addEventListener("keydown", (event) => {
+        const dirs = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 };
+        if (!(event.key in dirs)) return;
+        event.preventDefault();
+        const list = Array.from(modal.options.querySelectorAll(".cc-option"));
+        const next = list[(list.indexOf(btn) + dirs[event.key] + list.length) % list.length];
+        if (next) {
+          next.focus();
+          markConfigOption(next.dataset.optionId, true);
+        }
+      });
+      modal.options.append(btn);
+    });
+    markConfigOption(initial.id, false);
+
+    modal.root.hidden = false;
+    document.documentElement.classList.add("cc-lock");
+    const focusTarget = modal.options.querySelector('.cc-option[aria-checked="true"]') || modal.closeBtn;
+    window.requestAnimationFrame(() => focusTarget.focus());
+  }
+
+  function closeConfigModal(restoreFocus = true) {
+    const modal = configState.modal;
+    if (!modal || modal.root.hidden) return;
+    modal.root.hidden = true;
+    document.documentElement.classList.remove("cc-lock");
+    const opener = configState.opener;
+    configState.ad = null;
+    configState.opener = null;
+    if (restoreFocus && opener && document.contains(opener)) opener.focus();
+  }
+
   function renderAds(ads) {
+    closeConfigModal(false);
     const section = $("adsSection");
     const grid = $("adGrid");
     grid.textContent = "";
+    adCovers.length = 0;
     const valid = (Array.isArray(ads) ? ads : []).filter((ad) => textOf(ad?.title) && safeUrl(ad?.url));
     if (!valid.length) {
       section.hidden = true;
@@ -613,39 +1012,64 @@
     }
     section.hidden = false;
     valid.forEach((ad, index) => {
+      const config = adConfigSelector(ad);
       const card = el("a", "ad-card");
       card.href = safeUrl(ad.url);
       card.target = "_blank";
       card.rel = "noopener";
-      card.setAttribute("aria-label", `广告：${textOf(ad.title)}`);
-      card.title = textOf(ad.description) || textOf(ad.title);
+      card.setAttribute("aria-label", `${textOf(ad.badge, "广告")}：${textOf(ad.title)}${config ? "（点击选择配置）" : ""}`);
+      card.title = config ? `${textOf(ad.title)} · 点击选择开服配置` : (textOf(ad.description) || textOf(ad.title));
       card.dataset.accent = ACCENTS.includes(ad.accent) ? ad.accent : ACCENTS[index % ACCENTS.length];
-      const image = imageUrl(ad.image);
-      if (image) {
-        card.classList.add("is-image");
+      if (config) {
+        // 修饰键/中键点击保留原生行为（新标签页直达专属链接）；普通点击先弹配置选择框。
+        card.dataset.config = "true";
+        card.addEventListener("click", (event) => {
+          if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
+          event.preventDefault();
+          openConfigModal(ad);
+        });
+      }
+      const light = imageUrl(ad.image);
+      const dark = imageUrl(ad.imageDark);
+      if (light || dark) {
         const cover = document.createElement("img");
         cover.className = "ad-card-cover";
-        cover.src = image;
         cover.alt = "";
         cover.referrerPolicy = "no-referrer";
-        // 图片加载失败时退回渐变 + 标题/简介。
+        const entry = { card, cover, light, dark, failed: new Set() };
+        // 单张加载失败只淘汰那一张，另一张（或渐变 + 标题/简介）继续兜底。
         cover.addEventListener("error", () => {
-          cover.remove();
-          card.classList.remove("is-image");
-        }, { once: true });
+          const failedSrc = cover.getAttribute("src");
+          if (failedSrc) entry.failed.add(failedSrc);
+          syncAdCovers();
+        });
         card.append(cover);
+        adCovers.push(entry);
+        // 预加载另一主题的图，切换主题时即时生效。
+        if (light && dark && light !== dark) {
+          const preload = new Image();
+          preload.src = dark === pickAdCover(entry) ? light : dark;
+        }
       }
       const top = el("div", "ad-top");
+      const badges = el("div", "ad-badges");
       const badge = el("span", "ad-badge");
       badge.innerHTML = '<i class="fa-solid fa-bullhorn"></i>';
       badge.append(document.createTextNode(textOf(ad.badge, "广告")));
-      top.append(badge, Object.assign(document.createElement("i"), { className: "fa-solid fa-arrow-up-right-from-square" }));
+      badges.append(badge);
+      // 标签接在角标右侧同一行（沿用角标/标签同一套胶囊样式，不遮挡宣传图下方文案）。
+      const adTags = (Array.isArray(ad.tags) ? ad.tags : []).map((tag) => textOf(tag)).filter(Boolean).slice(0, 6);
+      adTags.forEach((tag) => badges.append(el("span", "ad-tag", tag)));
+      top.append(badges, Object.assign(document.createElement("i"), {
+        className: config ? "fa-solid fa-sliders" : "fa-solid fa-arrow-up-right-from-square",
+      }));
       const body = el("div", "ad-body");
       body.append(el("h3", "", textOf(ad.title)));
       if (textOf(ad.description)) body.append(el("p", "", textOf(ad.description)));
       card.append(top, body);
       grid.append(card);
     });
+    syncAdCovers();
   }
 
   function renderGroups(groups) {

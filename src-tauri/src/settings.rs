@@ -313,7 +313,7 @@ pub(crate) fn save_launch_arguments(arguments: Vec<String>) -> Result<Vec<String
 
 /// 「实验性 › 自动加入服务器」：保存开关 / 目标地址 / 密码。
 /// 开启时目标必须是 `主机:端口`（校验失败整次拒绝，不留半开状态）；
-/// 关闭时把目标与密码一起清空（明文不留盘），并顺手清掉残留的一次性配置。
+/// 关闭时把目标与密码一起清空（明文不留盘），并顺手清掉残留的启动标记。
 #[tauri::command]
 pub(crate) fn save_auto_join_settings(
     enabled: bool,
@@ -339,14 +339,13 @@ pub(crate) fn save_auto_join_settings(
         settings.auto_join_password = normalized_password;
     })?;
     if !enabled {
-        // 旧钩子机制的一次性配置已随机制退役（见 auto_join.rs）；关闭时顺手清掉残留。
-        let ini = user_zomboid_directory()
-            .ok()
-            .map(|dir| dir.join("Lua").join("pzm-autojoin.ini"));
-        if ini.as_deref().is_some_and(|path| path.is_file())
-            && fs::remove_file(ini.unwrap()).is_ok()
-        {
-            launcher_log::info("自动加入：已关闭并清理残留的一次性配置。");
+        // 关闭时顺手清掉本次启动标记与旧版 ini 残留（位置见 auto_join.rs）。
+        let mut cleaned = clear_legacy_auto_join_config();
+        if let Some(game_path) = project_zomboid_install_path() {
+            cleaned |= clear_auto_join_config_for_game(&game_path);
+        }
+        if cleaned {
+            launcher_log::info("自动加入：已关闭并清理残留的启动标记。");
         }
     }
     Ok(())
@@ -597,6 +596,13 @@ pub(crate) fn save_overlay_background_color(value: String) -> Result<(), String>
     update_app_settings(|settings| {
         settings.overlay_background_color = normalize_overlay_background_color(&value);
     })?;
+    Ok(())
+}
+
+/// 「通用 › 新启动界面（实验性）」：只落盘，下一次覆盖层会话开始时生效。
+#[tauri::command]
+pub(crate) fn save_new_launch_screen(enabled: bool) -> Result<(), String> {
+    update_app_settings(|settings| settings.new_launch_screen = enabled)?;
     Ok(())
 }
 

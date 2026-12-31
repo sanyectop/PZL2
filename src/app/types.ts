@@ -265,6 +265,58 @@ export type ActivePage = "launch" | "overview" | "shots" | "shaderpacks" | "vers
 
 export type ModManagementPage = "lua" | "jar";
 
+/** 模组静态安全扫描：单条发现（后端 mod_security.rs 的 SecurityFinding）。 */
+export type ModSecurityFinding = {
+  severity: "info" | "low" | "medium" | "high";
+  code: string;
+  title: string;
+  detail: string;
+  path: string;
+  line?: number | null;
+};
+
+/** 模组静态安全扫描：与上次基线相比的变化。 */
+export type ModSecurityChange = {
+  kind: "added" | "modified" | "removed";
+  severity: "info" | "low" | "medium" | "high";
+  path: string;
+  detail: string;
+};
+
+/** 模组静态安全扫描：单个模组的结论。 */
+export type ModSecurityItem = {
+  key: string;
+  name: string;
+  modId: string;
+  source: string;
+  workshopId: string | null;
+  rootPath: string;
+  verdict: "clean" | "notice" | "review" | "high";
+  filesScanned: number;
+  totalBytes: number;
+  findings: ModSecurityFinding[];
+  changes: ModSecurityChange[];
+  firstScan: boolean;
+};
+
+export type ModSecurityReport = {
+  version: number;
+  scannedAt: number;
+  durationMs: number;
+  items: ModSecurityItem[];
+  /** 本次扫描存档文件（`mod-security-logs/scan-<时间>.json`）的完整路径。 */
+  logPath?: string | null;
+};
+
+export type ModSecurityScanUpdate = {
+  scanId: number;
+  status: "started" | "item" | "completed" | "error";
+  scanned: number;
+  total: number;
+  item: ModSecurityItem | null;
+  error: string | null;
+};
+
 export type ResourceCenterPage = "workshop" | "shaderDownload" | "developerNews" | "upRecommend";
 
 export type SettingsPage =
@@ -272,7 +324,6 @@ export type SettingsPage =
   | "general"
   | "gameOptions"
   | "toolbox"
-  | "logs"
   | "modLoader"
   | "startup"
   | "experimental"
@@ -451,6 +502,34 @@ export type UpRecommendFeed = {
   groups: UpRecommendGroup[];
 };
 
+/** 启动器公告：pzmapi.sanyec.top/api/announce.json 的镜像（后端已做清洗与长度限制）。 */
+export type AnnouncementTextColor = "red" | "yellow" | "blue";
+
+export type AnnouncementSegment = {
+  /** text（正文）/ icon（图标）。 */
+  type: "text" | "icon";
+  text: string;
+  /** 只有 red / yellow / blue 三种着重色；null = 普通文字。 */
+  color: AnnouncementTextColor | null;
+  /** 图标图片地址（http(s) 或相对公告 JSON 的绝对地址）。 */
+  src: string | null;
+  /** 内联 SVG 源码（渲染时编码为 data URI 放进 <img>）。 */
+  svg: string | null;
+  alt: string | null;
+};
+
+export type Announcement = {
+  id: string;
+  segments: AnnouncementSegment[];
+};
+
+export type AnnouncementFeed = {
+  version: number;
+  updatedAt: string;
+  enabled: boolean;
+  announcements: Announcement[];
+};
+
 export type ResourceFile = {
   resourceId: string;
   name: string;
@@ -514,6 +593,8 @@ export type AppSettings = {
   launchArguments: string[];
   /** 覆盖层背景色（#RRGGBB）；null = 覆盖层默认纯红。 */
   overlayBackgroundColor: string | null;
+  /** 「通用 › 新启动界面（实验性）」：后台 WebView2 HTML 页经 DWM 缩略图合成到游戏窗口。 */
+  newLaunchScreen?: boolean;
   modLoaderScheme: string | null;
   fastLaunch: boolean;
   /** 「启动时保留 JAR 模组启用状态」：true = 以磁盘当前状态为基准，不改写 mod.info。 */

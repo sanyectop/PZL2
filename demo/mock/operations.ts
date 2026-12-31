@@ -510,7 +510,11 @@ export function startOverlaySession(): string {
     recordStartup(elapsed);
     emit("startup-timing", { lastMs: elapsed, previousMs: null });
     if (Math.random() < 0.15) {
-      emit("overlay-reject-warning", ["ImmersiveMedicine", "TidyUp"]);
+      emit("overlay-reject-warning", {
+        rejectedMods: ["ImmersiveMedicine", "TidyUp"],
+        blockedJavaMods: [],
+        missingMods: [],
+      });
     }
     game.sessionActive = false;
     appendLog("info", `启动完成，用时 ${(elapsed / 1000).toFixed(1)}s`);

@@ -108,6 +108,25 @@ test("save menu sits in the game info section above the backup path setting", ()
   assert.doesNotMatch(appSource, /versionLabelDraft/);
 });
 
+test("备份保存位置失焦或选完文件夹后立即保存，不再有保存按钮", () => {
+  const backupAt = appSource.indexOf(">备份保存位置</Text>");
+  const section = appSource.slice(
+    backupAt,
+    appSource.indexOf("versionStoreOnSystemDrive", backupAt),
+  );
+  // 输入完成失焦（回车也会主动失焦）即写盘。
+  assert.match(section, /onBlur=\{\(\) => void saveVersionStore\(\)\}/);
+  assert.match(section, /if \(event\.key === "Enter"\)/);
+  // 选完文件夹后直接保存，而不是只回填输入框。
+  assert.match(
+    appSource,
+    /async function chooseVersionStoreDirectory\(\)[\s\S]{0,220}?await saveVersionStore\(selected\)/,
+  );
+  // 独立的「保存」按钮已删除，只剩「浏览」。
+  assert.doesNotMatch(section, />保存<\/Button>/);
+  assert.match(section, />浏览<\/Button>/);
+});
+
 test("the design rules are written into the style guide", () => {
   assert.match(guideSource, /右对齐到标题行右侧/);
   assert.match(guideSource, /\.pz-version-expand-shell/);

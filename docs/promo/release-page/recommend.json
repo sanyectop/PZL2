@@ -1,9 +1,64 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-06",
+  "updatedAt": "2026-12-25",
   "title": "UP 推荐",
   "subtitle": "工具、教程与创作者内容。广告位用于支持启动器持续维护，内容由叁葉手动更新。",
   "ads": [
+    {
+      "id": "ad-cooprank",
+      "title": "CoopRank Cloud · 僵尸毁灭工程一键开服",
+      "description": "中国香港节点直连低延迟，支持 Build 42/B41、Steam 创意工坊快速拉取与本地 Mod 上传（已通过实测验证）。",
+      "url": "https://cooprank.com/zh/cloud/project-zomboid?region=hkg&ref=sysama",
+      "image": "ads/cooprank-pz-promo-16x9-light-zh.png",
+      "imageDark": "ads/cooprank-pz-promo-16x9-zh.png",
+      "badge": "合作",
+      "tags": [
+        "已实测",
+        "延迟100ms",
+        "香港",
+        "模组流畅拉取"
+      ],
+      "configSelector": {
+        "title": "选择开服配置",
+        "subtitle": "已锁定 Plain Zomboid Launcher 2 专属链接与中国香港直连节点。选好档位后前往 CoopRank，在配置档位处选择同一档即可下单。",
+        "region": "中国香港 · 直连低延迟 · 专属链接",
+        "confirm": "前往 CoopRank",
+        "note": "价格、库存与优惠以 CoopRank 页面为准；专属链接已带入香港机房与推荐标识。",
+        "options": [
+          {
+            "id": "4gb",
+            "name": "4 GB",
+            "players": "2–5 人亲友",
+            "spec": "2 核 · 60 GB 固态",
+            "note": "轻量原版联机"
+          },
+          {
+            "id": "8gb",
+            "name": "8 GB",
+            "players": "4–10 人小队",
+            "spec": "4 核 · 100 GB 固态",
+            "note": "轻量 Mod 流畅",
+            "badge": "推荐",
+            "default": true
+          },
+          {
+            "id": "16gb",
+            "name": "16 GB",
+            "players": "8–20 人主力",
+            "spec": "6 核 · 200 GB 固态",
+            "note": "大型 Mod / 长期档"
+          },
+          {
+            "id": "32gb",
+            "name": "32 GB",
+            "players": "20+ 人公会",
+            "spec": "8 核 · 350 GB 固态",
+            "note": "社区服 / 高频算力"
+          }
+        ]
+      },
+      "accent": "green"
+    },
     {
       "id": "ad-0play",
       "title": "24 小时僵尸毁灭工程联机服务器",
@@ -55,10 +110,10 @@
         {
           "id": "pzmanager-main",
           "kind": "github",
-          "title": "PZManager",
+          "title": "Plain Zomboid Launcher 2",
           "description": "Project Zomboid 启动器与模组管理器，也就是你正在使用的这个工具。",
-          "url": "https://github.com/sanyectop/pzmanager-main",
-          "cover": "https://raw.githubusercontent.com/sanyectop/pzmanager-main/main/docs/promo/release-page/shots/01-launch.jpg",
+          "url": "https://github.com/sanyectop/PZL2",
+          "cover": "https://raw.githubusercontent.com/sanyectop/PZL2/main/docs/promo/release-page/shots/01-launch.jpg",
           "author": "sanyectop",
           "tags": [
             "僵尸毁灭工程",
@@ -198,7 +253,7 @@
         {
           "id": "docs",
           "kind": "web",
-          "title": "PZManager 文档",
+          "title": "Plain Zomboid Launcher 2 文档",
           "description": "安装、启动、模组与设置说明。",
           "url": "https://pzm.sanyec.top/docs.html",
           "cover": null,
@@ -214,7 +269,7 @@
           "kind": "web",
           "title": "问题反馈",
           "description": "在 GitHub Issues 反馈 bug 或提建议。",
-          "url": "https://github.com/sanyectop/pzmanager-main/issues",
+          "url": "https://github.com/sanyectop/PZL2/issues",
           "cover": null,
           "author": null,
           "tags": [

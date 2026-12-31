@@ -164,7 +164,7 @@ console.txt 崩溃签名          → java_crash（签名自带具体诊断）
 `watch_game_after_overlay`：重新 `ExitWatch::open(pid)` 持常驻句柄，1 秒间隔轮询，
 上限 24 小时（对齐光影包还原监听）。退出后走同一套 `classify_and_diagnose_exit`
 归类，launcher.log 记「覆盖层会话后游戏退出：停止原因=…，退出码=…」，console 记录
-追加 `[PZManager] 游戏已退出：…`，并以 **`game-exited` 阶段**发 `overlay-session`
+追加 `[PZL2] 游戏已退出：…`，并以 **`game-exited` 阶段**发 `overlay-session`
 事件（携带 stopReason/exitCode），前端同一套停止原因模态框弹报。
 
 ## 静默兜底的 console 停更守卫

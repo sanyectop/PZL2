@@ -5,32 +5,40 @@
 //! * 游戏开始换帧后：把同一张 DIB 上传成 GL 纹理，在 `wglSwapBuffers` 里画满屏四边形，
 //!   这样界面始终在游戏窗口内部，不会去遮挡别的窗口。
 //!
+//! 界面图必须赶在游戏的**早帧**之前就绪：窗口一建好往往只换两三帧就停帧很久，
+//! 真全屏又没有 BitBlt 兜底，错过这几帧屏幕上就只剩游戏自己的画面（见 `swap_hdc_window`）。
+//!
 //! 状态（阶段文字 / 进度 / 控制台行）由启动器写入 `%TEMP%\pz_overlay_status.txt`。
 
 use std::collections::VecDeque;
 use std::ffi::c_void;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use crate::console_reader::{default_console_path, ConsolePoll, ConsoleReader};
 
 use windows::core::w;
-use windows::Win32::Foundation::{COLORREF, HWND, RECT};
+use windows::Win32::Foundation::{COLORREF, HWND, RECT, TRUE};
+use windows::Win32::Graphics::Dwm::{
+    DwmRegisterThumbnail, DwmUnregisterThumbnail, DwmUpdateThumbnailProperties,
+    DWM_THUMBNAIL_PROPERTIES, DWM_TNP_OPACITY, DWM_TNP_RECTDESTINATION,
+    DWM_TNP_SOURCECLIENTAREAONLY, DWM_TNP_VISIBLE,
+};
 use windows::Win32::Graphics::Gdi::{
     BitBlt, CreateCompatibleDC, CreateDIBSection, CreateFontW, CreateSolidBrush, DeleteDC,
     DeleteObject, DrawTextW, FillRect, FrameRect, GetDC, GetMonitorInfoW, MonitorFromWindow,
-    ReleaseDC, SelectObject, SetBkMode, SetTextColor, RedrawWindow, BITMAPINFO, BITMAPINFOHEADER,
-    BI_RGB, CLEARTYPE_QUALITY, CLIP_DEFAULT_PRECIS, DIB_RGB_COLORS, MONITORINFO,
-    MONITOR_DEFAULTTONEAREST, RDW_INVALIDATE, RDW_UPDATENOW,
+    ReleaseDC, SelectObject, SetBkMode, SetTextColor, RedrawWindow, WindowFromDC, BITMAPINFO,
+    BITMAPINFOHEADER, BI_RGB, CLEARTYPE_QUALITY, CLIP_DEFAULT_PRECIS, DIB_RGB_COLORS, HDC,
+    MONITORINFO, MONITOR_DEFAULTTONEAREST, RDW_INVALIDATE, RDW_UPDATENOW,
     DEFAULT_CHARSET, DT_CENTER, DT_END_ELLIPSIS, DT_VCENTER, DT_LEFT, DT_NOPREFIX, DT_SINGLELINE,
     FF_DONTCARE, FW_BOLD, FW_NORMAL, HGDIOBJ, OUT_DEFAULT_PRECIS, SRCCOPY, TRANSPARENT,
     CreatePen, Polyline, PS_SOLID,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     BringWindowToTop, EnumWindows, GetClientRect, GetForegroundWindow, GetWindowTextLengthW,
-    GetWindowThreadProcessId, IsWindowVisible, SetForegroundWindow,
+    GetWindowThreadProcessId, IsWindow, IsWindowVisible, SetForegroundWindow,
 };
 use windows::Win32::UI::HiDpi::GetDpiForWindow;
 use windows::Win32::System::ProcessStatus::{GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS};
@@ -44,6 +52,11 @@ pub const DEFAULT_BACKGROUND: (u8, u8, u8) = (255, 0, 0);
 const MAX_LINES: usize = 6;
 /// 加载界面刷新间隔：40ms ≈ 25fps（换帧前的 GDI 重绘 / 换帧后的纹理更新都以它为准）。
 const REFRESH_INTERVAL: Duration = Duration::from_millis(40);
+/// 界面图还没生成时的轮询间隔：游戏的早帧随时会来，界面图必须赶在它之前就绪
+/// （见 [`swap_hdc_window`]），这段时间把间隔压到 5ms。
+const EARLY_REFRESH_INTERVAL: Duration = Duration::from_millis(5);
+/// 加快轮询只持续这么久：之后窗口要么早已出现，要么本来就不走这条路，回到 40ms。
+const EARLY_REFRESH_WINDOW: Duration = Duration::from_secs(10);
 /// 启动器状态文件的 heartbeat 新鲜窗口。
 const STATUS_STALE_AFTER: Duration = Duration::from_secs(3);
 /// 旧版启动器没有 `beat=` 时的 mtime 容忍窗口（旧版只在内容变化时写文件）。
@@ -78,6 +91,8 @@ static MUTEX_POISON_LOGGED: AtomicBool = AtomicBool::new(false);
 static CLIENT_RECT_PROBLEM_LOGGED: AtomicBool = AtomicBool::new(false);
 /// 「加载界面已生成」只记一次日志的打点。
 static IMAGE_READY_LOGGED: AtomicBool = AtomicBool::new(false);
+/// 「按换帧 HDC 反查到尚未显示的游戏窗口」只记一次日志的打点。
+static EARLY_WINDOW_LOGGED: AtomicBool = AtomicBool::new(false);
 /// 「全屏窗口跳过 GDI BitBlt」只记一次日志的打点。
 static FULLSCREEN_BLIT_NOTICE: AtomicBool = AtomicBool::new(false);
 /// UI 线程心跳计数（排查"界面线程是否还活着 / DIB 是否还在"）。
@@ -101,10 +116,41 @@ fn now_ms() -> u64 {
         .unwrap_or(0)
 }
 
-/// hook 每帧调用：记录换帧时间并累加计数。
-pub fn note_swap() {
+/// 最近一次换帧所在窗口的设备上下文（0 = 还没换过帧），见 [`swap_hdc_window`]。
+static SWAP_HDC: AtomicUsize = AtomicUsize::new(0);
+
+/// hook 每帧调用：记录换帧时间、累加计数，并记下这次换帧所在的 HDC。
+pub fn note_swap(hdc: usize) {
     LAST_SWAP_MS.store(now_ms(), Ordering::Release);
     SWAP_COUNT.fetch_add(1, Ordering::Relaxed);
+    SWAP_HDC.store(hdc, Ordering::Release);
+}
+
+/// 最近一次换帧所在 HDC 对应的游戏窗口——**不要求它此刻可见或有标题**。
+///
+/// 游戏建好窗口后的头几帧是在窗口显示之前换的，之后往往停帧几十秒到几分钟
+/// （ZombieBuddy 转换类期间渲染线程不呈现）。界面线程按「可见 + 有标题」正式找到
+/// 窗口时，这几帧早就过去了：界面图再就绪也没有换帧来把它画上去。真全屏没有 GDI
+/// 兜底，结果就是整段等待屏幕上只剩游戏自己的红底（2026-12-11 用户反馈：无加载
+/// 界面，仅满屏红色背景——overlay.log 里界面图就绪比最后一次换帧晚 0.28 秒，而下
+/// 一次换帧在 158 秒后）。
+///
+/// 所以这里从换帧回调记下的 HDC 反查窗口，只用来按它的客户区尺寸**先把界面图做出来**，
+/// 让游戏接下来的早帧把加载界面一起呈现；BitBlt / 前台激活 / 缩略图仍只对正式找到的
+/// 窗口做。不是游戏进程的窗口（或还没换过帧）返回 None。
+fn swap_hdc_window(game_pid: u32) -> Option<HWND> {
+    let hdc = SWAP_HDC.load(Ordering::Acquire);
+    if hdc == 0 {
+        return None;
+    }
+    // SAFETY: WindowFromDC 只做句柄查询；HDC 无效或已销毁时返回 NULL。
+    let window = unsafe { WindowFromDC(HDC(hdc as *mut c_void)) };
+    if window.0.is_null() {
+        return None;
+    }
+    let mut window_pid = 0u32;
+    unsafe { GetWindowThreadProcessId(window, Some(&mut window_pid)) };
+    (window_pid == game_pid).then_some(window)
 }
 
 /// 回写渲染速率给启动器。节流到 500ms；文件写失败不影响任何绘制逻辑。
@@ -152,6 +198,33 @@ pub fn swap_recently(window_ms: u64) -> bool {
     last != 0 && now.saturating_sub(last) < window_ms
 }
 
+/// 窗口客户区尺寸的日志用文本（拿不到时为「未知」）。
+fn client_size_label(window: HWND) -> String {
+    let mut client = RECT::default();
+    if unsafe { GetClientRect(window, &mut client) }.is_ok() {
+        format!(
+            "{}x{}",
+            client.right - client.left,
+            client.bottom - client.top
+        )
+    } else {
+        "未知".to_string()
+    }
+}
+
+/// 界面线程每轮循环的休眠间隔。
+///
+/// 界面图还没生成时（且还在启动头几秒内）用短间隔抢时间：游戏的早帧随时会来，
+/// 界面图必须赶在它之前就绪，加载界面才搭得上这一帧（见 [`swap_hdc_window`]）。
+/// 就绪之后、或启动很久之后窗口都没出现，都回到常规间隔。
+fn refresh_interval(image_ready: bool, since_start: Duration) -> Duration {
+    if !image_ready && since_start < EARLY_REFRESH_WINDOW {
+        EARLY_REFRESH_INTERVAL
+    } else {
+        REFRESH_INTERVAL
+    }
+}
+
 struct UiState {
     phase: String,
     progress: f32,
@@ -178,6 +251,14 @@ struct UiState {
     logo_small: isize,
     /// 背景色（RGB）。默认纯红；启动器可通过状态文件的 `bgcolor=#RRGGBB` 覆盖。
     background: (u8, u8, u8),
+    /// 「新启动界面（实验性）」：启动器后台 HTML 源窗口句柄（0 = 未启用）。
+    html_source: usize,
+    /// 当前注册的 DWM 缩略图句柄（0 = 未注册）。
+    thumbnail: isize,
+    /// 上次更新缩略图时的游戏客户区尺寸。
+    thumbnail_size: (i32, i32),
+    /// DwmRegisterThumbnail 失败日志只记一次。
+    thumbnail_fail_logged: bool,
 }
 
 // SAFETY: 上面保存的都是 GDI 句柄/内存地址，只在 UI 线程与渲染线程里受锁保护地使用。
@@ -221,6 +302,10 @@ fn state() -> &'static Mutex<UiState> {
             logo_big: 0,
             logo_small: 0,
             background: DEFAULT_BACKGROUND,
+            html_source: 0,
+            thumbnail: 0,
+            thumbnail_size: (0, 0),
+            thumbnail_fail_logged: false,
         })
     })
 }
@@ -355,17 +440,32 @@ fn run(game_pid: u32) {
 
         // DIB 必须无条件渲染（GL 纹理依赖它）。BitBlt 也只写目标游戏窗口自己的 DC，
         // 不需要等待窗口进入前台；无窗口模式启动时否则会一直到切回焦点后才显示。
-        if let Some(window) = find_game_window(game_pid) {
-            if !WINDOW_FOUND.swap(true, Ordering::Relaxed) {
-                let mut client = RECT::default();
-                let size = if unsafe { GetClientRect(window, &mut client) }.is_ok() {
-                    format!("{}x{}", client.right - client.left, client.bottom - client.top)
-                } else {
-                    "未知".to_string()
-                };
-                crate::log_ui(&format!("已找到游戏窗口（客户区 {size}），开始绘制加载界面。"));
+        //
+        // 窗口有两种来源：正式找到的（可见 + 有标题，见 `find_game_window`），以及它还
+        // 不满足正式条件时、按最近一次换帧的 HDC 反查到的那个（见 `swap_hdc_window`）。
+        // 后者只用来先把界面图做出来，赶在游戏的早帧之前就绪；其余动作都等正式找到再说。
+        let visible_window = find_game_window(game_pid);
+        let visible = visible_window.is_some();
+        let window = visible_window.or_else(|| swap_hdc_window(game_pid));
+        if let Some(window) = window {
+            if visible {
+                if !WINDOW_FOUND.swap(true, Ordering::Relaxed) {
+                    crate::log_ui(&format!(
+                        "已找到游戏窗口（客户区 {}），开始绘制加载界面。",
+                        client_size_label(window)
+                    ));
+                }
+            } else if !EARLY_WINDOW_LOGGED.swap(true, Ordering::Relaxed) {
+                crate::log_ui(&format!(
+                    "游戏窗口（客户区 {}）已在换帧但尚未显示：先生成界面图，让接下来的早帧带上加载界面。",
+                    client_size_label(window)
+                ));
             }
             if let Ok(mut ui) = state().lock() {
+                // 窗口不可见时缩略图没有落点，先注销（哪怕只是暂时最小化）。
+                if !visible && ui.thumbnail != 0 {
+                    release_thumbnail(&mut ui);
+                }
                 paint_to_window(&mut ui, window, font, logo_big, logo_small);
                 // 游戏最近在持续换帧时，GL 覆盖随每一帧出现，BitBlt 退场；
                 // 换帧停了（呈现间隙，或游戏不走被挂钩的换帧路径）就靠 BitBlt 维持界面。
@@ -374,19 +474,26 @@ fn run(game_pid: u32) {
                 // 窗口只让 GL 画；换帧前宁可显示游戏自己的加载画面。
                 // 无边框窗口虽然客户区也铺满显示器，但走 DWM 合成路径（与窗口模式
                 // 相同，BitBlt 可靠）——跳过它曾导致无边框下覆盖层完全不显示。
-                let covers = window_covers_monitor(window);
-                if !swap_recently(500) && !blit_skip_for_fullscreen(covers, options_display_mode())
-                {
-                    blit_to_window(&ui, window);
-                } else if covers
-                    && blit_skip_for_fullscreen(covers, options_display_mode())
-                    && !FULLSCREEN_BLIT_NOTICE.swap(true, Ordering::Relaxed)
-                {
-                    crate::log_ui(
-                        "检测到真全屏窗口（options.ini fullScreen=true 且未开无边框）：\
-                         GDI BitBlt 在翻转模型下不可靠，加载界面改由 GL 覆盖绘制\
-                         （换帧前显示游戏自己的画面）。",
-                    );
+                // 以上都只对正式找到的窗口做：按换帧 HDC 反查到的窗口可能还没显示，
+                // 往它上面贴图、抢前台都没有意义。
+                let covers = visible && window_covers_monitor(window);
+                let true_fullscreen = blit_skip_for_fullscreen(covers, options_display_mode());
+                if visible {
+                    if !swap_recently(500) && !true_fullscreen {
+                        blit_to_window(&ui, window);
+                    } else if covers
+                        && true_fullscreen
+                        && !FULLSCREEN_BLIT_NOTICE.swap(true, Ordering::Relaxed)
+                    {
+                        crate::log_ui(
+                            "检测到真全屏窗口（options.ini fullScreen=true 且未开无边框）：\
+                             GDI BitBlt 在翻转模型下不可靠，加载界面改由 GL 覆盖绘制\
+                             （换帧前显示游戏自己的画面）。",
+                        );
+                    }
+                    // 「新启动界面（实验性）」：把启动器后台 HTML 窗口经 DWM 缩略图
+                    // 合成到游戏窗口客户区；真全屏时跳过，由上面的 GL/GDI 覆盖层显示。
+                    sync_html_thumbnail(&mut ui, window, true_fullscreen);
                 }
                 // 埋点：界面图是否真的生成（红屏无字时这一行决定排查方向）。
                 if ui.width > 0 && ui.height > 0 && !ui.rgba.is_empty() {
@@ -413,8 +520,18 @@ fn run(game_pid: u32) {
                     crate::overlay::paint_count()
                 ));
             }
-            ensure_window_active_or_redraw(window);
-        } else if !WINDOW_FOUND.load(Ordering::Acquire) {
+            if visible {
+                ensure_window_active_or_redraw(window);
+            }
+        } else if let Ok(mut ui) = state().lock() {
+            if ui.thumbnail != 0 {
+                release_thumbnail(&mut ui);
+            }
+        }
+
+        // 「迟迟找不到可见窗口」与上面走哪个分支无关：按换帧 HDC 反查到的窗口可能一直
+        // 不显示，那时界面图虽然做得出来，却永远没有换帧把它呈现出去。
+        if !WINDOW_FOUND.load(Ordering::Acquire) {
             let elapsed = run_start.elapsed().as_secs_f64();
             if elapsed >= WINDOW_FIND_WARN_DELAY.as_secs_f64()
                 && !WINDOW_MISSING_LOGGED.swap(true, Ordering::Relaxed)
@@ -432,10 +549,11 @@ fn run(game_pid: u32) {
         // 给启动器回写渲染速率（内部节流到 500ms）：没有 [ZB] 输出时启动器靠它收尾。
         report_render_activity();
 
-        std::thread::sleep(REFRESH_INTERVAL);
+        std::thread::sleep(refresh_interval(image_available(), run_start.elapsed()));
     }
 
     if let Ok(mut ui) = state().lock() {
+        release_thumbnail(&mut ui);
         release_dib(&mut ui);
     }
     let _ = unsafe { DeleteObject(HGDIOBJ(font.0)) };
@@ -455,6 +573,8 @@ struct StatusSnapshot {
     background: Option<(u8, u8, u8)>,
     console_path: Option<PathBuf>,
     session_start: Option<SystemTime>,
+    /// 「新启动界面（实验性）」：启动器后台 HTML 源窗口句柄。
+    html_source: Option<usize>,
 }
 
 /// 启动器状态文件是否还算“活着”：优先看 beat 心跳，老文件退回 mtime。
@@ -507,6 +627,8 @@ fn read_status_snapshot() -> StatusSnapshot {
             }
         } else if let Some(value) = line.strip_prefix("bgcolor=") {
             snapshot.background = parse_hex_color(value);
+        } else if let Some(value) = line.strip_prefix("htmlsrc=") {
+            snapshot.html_source = parse_hwnd(value);
         } else if let Some(value) = line.strip_prefix("phase=") {
             snapshot.phase = value.trim().to_string();
         } else if let Some(value) = line.strip_prefix("line=") {
@@ -529,18 +651,129 @@ fn read_status_snapshot() -> StatusSnapshot {
     snapshot
 }
 
-/// 仅应用背景色（配置即使在启动器关闭后也保留）。
+/// 仅应用配置类字段（背景色与 HTML 源窗口句柄；配置即使在启动器关闭后也保留）。
 fn apply_status_config(snapshot: &StatusSnapshot) {
-    let Some(background) = snapshot.background else {
-        return;
-    };
     if let Ok(mut ui) = state().lock() {
-        if ui.background != background {
-            ui.background = background;
-            ui.version += 1;
-            IMAGE_VERSION.store(ui.version, Ordering::Release);
+        if let Some(background) = snapshot.background {
+            if ui.background != background {
+                ui.background = background;
+                ui.version += 1;
+                IMAGE_VERSION.store(ui.version, Ordering::Release);
+            }
+        }
+        let next_source = snapshot.html_source.unwrap_or(0);
+        if ui.html_source != next_source {
+            if ui.thumbnail != 0 {
+                release_thumbnail(&mut ui);
+            }
+            ui.html_source = next_source;
+            if next_source != 0 {
+                crate::log_ui(&format!(
+                    "新启动界面：已收到后台 HTML 源窗口句柄 0x{next_source:X}，准备注册 DWM 缩略图。"
+                ));
+            }
         }
     }
+}
+
+/// 「新启动界面（实验性）」：把后台 HTML 窗口作为源，经 DWM 缩略图合成到游戏窗口客户区。
+///
+/// 必须在游戏进程内调用：`DwmRegisterThumbnail` 要求目标窗口属于调用进程，
+/// 启动器进程直接对游戏窗口调用会被拒绝（E_INVALIDARG）。
+fn sync_html_thumbnail(ui: &mut UiState, window: HWND, true_fullscreen: bool) {
+    if ui.html_source == 0 {
+        if ui.thumbnail != 0 {
+            release_thumbnail(ui);
+        }
+        return;
+    }
+    let source = HWND(ui.html_source as *mut c_void);
+    let source_alive = unsafe { IsWindow(Some(source)).as_bool() };
+    if !source_alive || true_fullscreen {
+        if ui.thumbnail != 0 {
+            release_thumbnail(ui);
+            if !source_alive {
+                crate::log_ui("新启动界面：后台 HTML 源窗口已销毁，DWM 缩略图已注销。");
+            } else {
+                crate::log_ui(
+                    "新启动界面：真全屏模式，DWM 缩略图停用（由 GL/GDI 覆盖层负责显示）。",
+                );
+            }
+        }
+        return;
+    }
+    let mut client = RECT::default();
+    if unsafe { GetClientRect(window, &mut client) }.is_err() {
+        return;
+    }
+    let width = client.right - client.left;
+    let height = client.bottom - client.top;
+    if width <= 0 || height <= 0 {
+        return;
+    }
+    if ui.thumbnail == 0 {
+        match unsafe { DwmRegisterThumbnail(window, source) } {
+            Ok(id) => {
+                ui.thumbnail = id;
+                ui.thumbnail_size = (0, 0);
+                ui.thumbnail_fail_logged = false;
+                crate::log_ui(&format!(
+                    "新启动界面：DWM 缩略图已注册（thumb=0x{id:X}，HTML 源=0x{:X}）。",
+                    ui.html_source
+                ));
+            }
+            Err(error) => {
+                if !ui.thumbnail_fail_logged {
+                    ui.thumbnail_fail_logged = true;
+                    crate::log_ui(&format!("新启动界面：DwmRegisterThumbnail 失败: {error}"));
+                }
+                return;
+            }
+        }
+    }
+    if ui.thumbnail_size != (width, height) {
+        let properties = DWM_THUMBNAIL_PROPERTIES {
+            dwFlags: DWM_TNP_RECTDESTINATION
+                | DWM_TNP_VISIBLE
+                | DWM_TNP_OPACITY
+                | DWM_TNP_SOURCECLIENTAREAONLY,
+            rcDestination: RECT {
+                left: 0,
+                top: 0,
+                right: width,
+                bottom: height,
+            },
+            rcSource: RECT::default(),
+            opacity: 255,
+            fVisible: TRUE,
+            fSourceClientAreaOnly: TRUE,
+        };
+        match unsafe { DwmUpdateThumbnailProperties(ui.thumbnail, &properties) } {
+            Ok(()) => {
+                ui.thumbnail_size = (width, height);
+                crate::log_ui(&format!(
+                    "新启动界面：DWM 缩略图已铺满游戏客户区 {width}x{height}。"
+                ));
+            }
+            Err(error) => {
+                crate::log_ui(&format!(
+                    "新启动界面：DwmUpdateThumbnailProperties 失败: {error}"
+                ));
+                release_thumbnail(ui);
+            }
+        }
+    }
+}
+
+fn release_thumbnail(ui: &mut UiState) {
+    if ui.thumbnail == 0 {
+        return;
+    }
+    let id = ui.thumbnail;
+    ui.thumbnail = 0;
+    ui.thumbnail_size = (0, 0);
+    let _ = unsafe { DwmUnregisterThumbnail(id) };
+    crate::log_ui(&format!("新启动界面：DWM 缩略图已注销（thumb=0x{id:X}）。"));
 }
 
 /// 应用启动器的阶段/进度/控制台行（只在心跳新鲜时调用）。
@@ -683,6 +916,19 @@ fn parse_hex_color(value: &str) -> Option<(u8, u8, u8)> {
             digits[4] * 16 + digits[5],
         )),
         _ => None,
+    }
+}
+
+/// 解析窗口句柄：支持 `0x` 十六进制（启动器写入的格式）与十进制。
+fn parse_hwnd(value: &str) -> Option<usize> {
+    let value = value.trim();
+    if let Some(hex) = value
+        .strip_prefix("0x")
+        .or_else(|| value.strip_prefix("0X"))
+    {
+        usize::from_str_radix(hex, 16).ok()
+    } else {
+        value.parse::<usize>().ok()
     }
 }
 
@@ -999,7 +1245,7 @@ fn render_image(
             DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX,
         );
 
-        // 正中心：Project Zomboid | PZManager LOGO
+        // 正中心：Project Zomboid | PZL2 LOGO
         let center_top = logo_center_top;
         let previous_logo = SelectObject(memory_dc, HGDIOBJ(ui.logo_big as *mut c_void));
         let mut title_buffer: Vec<u16> = "Project Zomboid".encode_utf16().collect();
@@ -1028,7 +1274,7 @@ fn render_image(
         FillRect(memory_dc, &separator, separator_brush);
         let _ = DeleteObject(HGDIOBJ(separator_brush.0));
         SelectObject(memory_dc, HGDIOBJ(ui.logo_small as *mut c_void));
-        let mut brand_buffer: Vec<u16> = "PZManager".encode_utf16().collect();
+        let mut brand_buffer: Vec<u16> = "PZL2".encode_utf16().collect();
         let mut brand_rect = RECT {
             left: 0,
             top: brand_top,
@@ -1394,10 +1640,36 @@ fn progress_percent(progress: f32) -> i32 {
 #[cfg(test)]
 mod tests {
     use super::{
-        blit_skip_for_fullscreen, ink_for, parse_hex_color, progress_percent, status_is_fresh,
-        track_for, DisplayMode,
+        blit_skip_for_fullscreen, ink_for, note_swap, parse_hex_color, progress_percent,
+        refresh_interval, status_is_fresh, swap_hdc_window, track_for, DisplayMode,
+        EARLY_REFRESH_INTERVAL, EARLY_REFRESH_WINDOW, REFRESH_INTERVAL, SWAP_COUNT,
     };
+    use std::sync::atomic::Ordering;
     use std::time::{Duration, SystemTime};
+
+    /// 界面图要赶在游戏的早帧之前就绪（2026-12-11 用户反馈：真全屏下界面图比最后一次
+    /// 换帧晚就绪 0.28 秒，之后 158 秒没有换帧，屏幕上只剩游戏自己的红底）。
+    /// 就绪前用 5ms 短轮询；就绪后或启动很久之后回到 40ms，不白白空转。
+    #[test]
+    fn polls_fast_only_until_the_image_is_ready() {
+        let early = Duration::from_millis(300);
+        assert_eq!(refresh_interval(false, early), EARLY_REFRESH_INTERVAL);
+        assert!(EARLY_REFRESH_INTERVAL < REFRESH_INTERVAL);
+        assert_eq!(refresh_interval(true, early), REFRESH_INTERVAL);
+        assert_eq!(refresh_interval(false, EARLY_REFRESH_WINDOW), REFRESH_INTERVAL);
+        assert_eq!(refresh_interval(true, EARLY_REFRESH_WINDOW), REFRESH_INTERVAL);
+    }
+
+    /// 按换帧 HDC 反查窗口：没换过帧、HDC 无效时都返回 None，不会崩。
+    #[test]
+    fn swap_hdc_window_is_none_without_a_valid_swap_dc() {
+        assert!(swap_hdc_window(0).is_none());
+        assert!(swap_hdc_window(std::process::id()).is_none());
+        let before = SWAP_COUNT.load(Ordering::Relaxed);
+        note_swap(0x1234);
+        assert!(SWAP_COUNT.load(Ordering::Relaxed) > before);
+        assert!(swap_hdc_window(std::process::id()).is_none());
+    }
 
     /// BitBlt 跳过条件：只有「铺满显示器 + 真全屏」才跳过；无边框/窗口模式即使
     /// 铺满也照画（否则无边框下覆盖层完全不显示——2026-11-14 用户反馈）。

@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "overlay-loading",
+  "description": "Experimental new launch screen window (background WebView2 HTML source for DWM thumbnail)",
+  "windows": ["overlay-loading"],
+  "permissions": ["core:default"]
+}

@@ -68,7 +68,7 @@ test("menu acrylic is blur + tint + grain", () => {
     /backdrop-filter:\s*blur\(var\(--pz-menu-blur\)\)\s*saturate\(var\(--pz-menu-saturate\)\);/,
   );
 
-  const popovers = rule(".pz-launch-settings-popover,\n.pz-launch-details-popover");
+  const popovers = rule(".pz-launch-details-popover");
   assert.notEqual(popovers, "");
   assert.match(popovers, /background-color:\s*var\(--pz-menu-tint\);/);
   assert.match(popovers, /background-image:\s*var\(--pz-menu-noise-image\);/);

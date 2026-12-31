@@ -34,8 +34,8 @@ function showClosedScreen(): void {
     "position:fixed;inset:0;z-index:2147483647;display:grid;place-items:center;background:#ffffff;font-family:Inter,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif;";
   overlay.innerHTML =
     `<div style="display:flex;flex-direction:column;align-items:flex-start;color:#4a9ae8;user-select:none">` +
-    `<span style="font-size:clamp(2.4rem,6vw,3.6rem);font-weight:700;line-height:1.1">ProjectZomboid</span>` +
-    `<span style="font-size:clamp(1.2rem,3vw,1.8rem);font-weight:600">Manager</span>` +
+    `<span style="font-size:clamp(2.4rem,6vw,3.6rem);font-weight:700;line-height:1.1">PZL2</span>` +
+    `<span style="font-size:clamp(1.2rem,3vw,1.8rem);font-weight:600">Plain Zomboid Launcher 2</span>` +
     `<span style="margin-top:18px;font-size:14px;color:#8aa8c4">窗口已关闭（演示环境）</span>` +
     `<button id="demo-reopen" style="margin-top:14px;padding:8px 22px;border:none;border-radius:8px;background:#4a9ae8;color:#fff;font-size:14px;font-weight:600;cursor:pointer">重新启动</button>` +
     `</div>`;
@@ -50,7 +50,7 @@ function minimizeWindow(): void {
   const chip = document.createElement("button");
   chip.id = "demo-minimized";
   chip.type = "button";
-  chip.textContent = "ProjectZomboid Manager — 已最小化（演示），点击还原";
+  chip.textContent = "PZL2 — 已最小化（演示），点击还原";
   chip.style.cssText =
     "position:fixed;left:16px;bottom:16px;z-index:2147483647;padding:10px 16px;border:none;border-radius:10px;" +
     "background:#4a9ae8;color:#fff;font-size:13px;font-weight:600;cursor:pointer;font-family:Inter,'Segoe UI',Arial,sans-serif;";
@@ -98,7 +98,7 @@ async function dialogOpen(args: InvokeArgs): Promise<string | string[] | null> {
     if (title.includes("Project Zomboid")) {
       return "D:\\Games\\ProjectZomboid";
     }
-    return title.includes("备份") ? "D:\\PZManager\\versions" : "D:\\PZManager\\Shaderpacks";
+    return title.includes("备份") ? "D:\\PZL2\\versions" : "D:\\PZL2\\Shaderpacks";
   }
   if (extensions.includes("dll")) {
     return "C:\\Users\\Demo\\pzmanager\\overlay-dll\\target\\x86_64-pc-windows-msvc\\release\\pz_overlay.dll";
@@ -412,7 +412,7 @@ if (embedded) {
 }
 
 console.info(
-  "%cPZ Manager 演示环境%c 后端为本地假数据模拟：不读写真实文件、不启动真实游戏。",
+  "%cPZL2 演示环境%c 后端为本地假数据模拟：不读写真实文件、不启动真实游戏。",
   "background:#4a9ae8;color:#fff;padding:2px 8px;border-radius:4px;font-weight:700",
   "color:#4a9ae8",
 );

@@ -1,4 +1,4 @@
-# pzmanager 架构文档
+# PZL2 架构文档
 
 > **快照时间：2026-10-11 01:35**。写下这份文档时，工作区里仍有 Agent 在改
 > `src-tauri/src/lib.rs`、`src-tauri/src/overlay_session.rs`、`src/App.tsx`、`src/App.css`
@@ -20,7 +20,7 @@
 
 ## 1. 这是什么
 
-`pzmanager` 是一个 **Windows 桌面端的 Project Zomboid（僵尸毁灭工程）启动器 + 模组管理器**。它不修改游戏本身，而是通过三类手段替玩家完成周边工作：
+`PZL2`（Plain Zomboid Launcher 2）是一个 **Windows 桌面端的 Project Zomboid（僵尸毁灭工程）启动器 + 模组管理器**。它不修改游戏本身，而是通过三类手段替玩家完成周边工作：
 
 1. **环境与启动链管理**：从注册表/VDF 里找出 Steam、游戏目录、创意工坊目录与当前账户；改写 Steam 启动项、`ProjectZomboid64.json`、`ProjectZomboid64.bat` 里的内存上限与 JVM agent 参数，然后 `steam://rungameid/108600` 拉起游戏。
 2. **模组管理**：Lua 模组（`mods/default.txt` 的启停与加载顺序，含依赖前置排序）与 JAR 模组（ZombieBuddy 的注入式模组：审批决策、`Mod.info`/`Mod.info.disabled` 文件态、注解冲突分析、后台扫描）。
@@ -81,7 +81,7 @@ pzm/
 
 ```
 ┌─────────────────────────────┐        invoke/emit (Tauri IPC)
-│ pzmanager.exe（WebView + Rust）│◄──────────────────────────────► 前端 React
+│ PZL2.exe（WebView + Rust）     │◄──────────────────────────────► 前端 React
 │  · Steam/VDF 解析、配置改写    │
 │  · 工坊/资源/新闻 HTTP 客户端  │
 │  · overlay_session 会话线程    │
@@ -122,7 +122,7 @@ pzm/
 | 游戏管理 `versions` | `game \| mods \| history \| support \| shaderpacks \| shots` | 概览（游戏版本隔离的保存/还原/校验）、模组版本（每个模组一条独立版本链）、历史版本时间线、支持库（探测到的本机路径、ZombieBuddy / PZ Optimization / Viewpoint 3D 状态与一键配置；三项安装内容收在同一个「支持组件」面板里，每行沿用模组行的卡片外观 `.pz-mod-row`，默认折叠，加载器那行只报状态并指路「设置 › 模组加载器」）、光影包（导入/删除、图标与搜索词、每包「配置」弹窗解析 shaders.properties 并保存参数覆写）、截图（Viewpoint/Steam 截图列表、预览、复制到剪贴板） |
 | 资源中心 `workshop` | `workshop \| shaderDownload \| developerNews` | 工坊筛选浏览 / Modrinth·CurseForge 光影下载 / Steam 新闻 + 翻译 |
 | 模组管理 `mods` | `lua \| jar` | Lua 加载顺序与启停（启用行标题旁显示当前位次 `#N`，即 `default.txt` 的 mods 块顺序）、JAR 审批决策与冲突分析 |
-| 设置 `settings` | `about \| general \| gameOptions \| toolbox \| logs \| modLoader \| startup \| experimental \| developer` | 关于、通用、游戏设置（`options.ini` 行级编辑）、百宝箱、日志、模组加载器（加载器方案 + 该方案加载器的状态与安装）、启动、实验性、开发者选项 |
+| 设置 `settings` | `about \| general \| gameOptions \| toolbox \| modLoader \| startup \| experimental \| developer` | 关于、通用、游戏设置（`options.ini` 行级编辑）、百宝箱（翻译器 / 下载器 / 控制台 / 启动器日志）、模组加载器（加载器方案 + 该方案加载器的状态与安装）、启动、实验性、开发者选项 |
 
 * 翻页条统一用 `src/components/pagination.tsx` 的 `Pagination`：上一页 / 数字页码（首末页 + 当前页及前后各一页，规则在 `src/paginationUi.ts`）/ 下一页，右对齐放在列表右下角（创意工坊列表与光影包下载列表共用同一套外观）。
 
@@ -189,6 +189,7 @@ pzm/
 | `steam_relay.rs` | Steam 请求的中转（镜像）源管理：工坊浏览/详情/新闻三端点按设置模式给出「直连/中转」候选并顺序尝试；Steam 图片 CDN 主机白名单 | 设置 › 通用 › Steam 网络加速 |
 | `offline_workshop.rs` | 离线启动的创意工坊模组映射：目录联接（junction）把工坊模组映射进 `Zomboid\mods`，游戏退出即清理 | 见 6.3 的离线启动说明 |
 | `mod_compat.rs` | 启动前模组兼容性预检：比对 Java 模组字节码类引用与游戏 jar 类表，提前报告引用已消失类的模组 | 缓存 `.pzmanager/mod-compat-cache.json`；`check_mod_compatibility` / `disable_mods_for_launch` |
+| `mod_security.rs` | 模组静态安全扫描（只读）：文件结构（可执行文件/脚本、双扩展名、伪装 PE、压缩包路径穿越与嵌套可执行文件）、JAR 字节码常量池危险调用（`Runtime.exec` / `ProcessBuilder` / `System.load` / `defineClass` / 网络 / 文件写入 / 混淆）、Lua 源码启发式（`loadstring`、`os`/`io`、路径穿越文件读写）；按模组维护文件哈希基线并对比出新增/变更 | 基线 `.pzmanager/mod-security-state.json`；**每次扫描单独存档**到 `.pzmanager/mod-security-logs/scan-<本地时间 YYYYMMDD-HHMMSS-mmm>.json`（保留最新 60 份，旧文件自动清理；`mod-security-report.json` 仅作旧版读取兼容）；资源类大文件只记大小 + mtime 不做内容哈希（冷扫 173 个模组 ≈18s）；事件 `mod-security-scan-update`；「设置 › 实验性功能 › 模组安全扫描」一节（含「扫描日志文件夹」按钮；2026-12-26 从「模组管理 › 安全扫描」页移来）；结论是“是否命中风险特征”，不是杀毒 |
 | `launcher_log.rs` | 启动器日志：追加写入 `.pzmanager/logs/launcher.log`（分级、默认只记启动器关键事件） | `read_launcher_log` 等命令 |
 | `feedback.rs` | 「设置 › 关于 › 反馈信息」：收集启动器/覆盖层日志与用户描述上传中转服务器（`POST /feedback`） | `submit_feedback` / `list_submitted_feedback` |
 | `update.rs` | 启动器更新检查：读静态更新源 `https://pzmapi.sanyec.top/api/latest.json`（`UPDATE_FEED_URL`） | `check_launcher_update` |
@@ -222,8 +223,22 @@ PID/计时、弹错误提示（Steam 启动用 `steam_process_running` 区分「
 解除按钮的"启动中"状态，可立刻重试；晚到的成功回包只补挂覆盖层、不再重复提示。覆盖层会话线程仍会继续等
 （自身上限 60 秒），游戏若晚到，`overlay-session` 的 injecting/loading 事件仍会把窗口就绪与计时补上。
 
+**启动进度（阶段式进度条）**：2026-12-26 起，点下「启动游戏」后启动卡片不再是转圈，而是四段阶段进度条 +
+一行实时说明（`src/components/launchProgress.tsx`）。`launch_project_zomboid` 本体拆成
+`launch_project_zomboid_reporting(…, progress: &dyn Fn(&str, &str))`，命令层把每次 `progress(stage, message)`
+转发成 `launch-progress` 事件（载荷 `{ stage, message }`；`stage` 取自 `LAUNCH_PROGRESS_STAGES`：
+`check` / `steam-options` / `launch-files` / `java-command` / `shaders` / `auto-join` / `memclean` /
+`workshop-links` / `spawn`，按实际启动路径不一定全部出现）。前端 `src/gameProcess.ts` 把后端步骤映射到
+`LAUNCH_STAGES`：`prepare`（启动准备：点下按钮、模组兼容性预检与弹窗、预启动加载界面）、`config`（写入启动配置：
+`steam-options` … `workshop-links` 各步，未知步骤也归这里）、`launch`（拉起游戏：`spawn` 与覆盖层会话的
+`waitingProcess`）、`window`（等待游戏窗口：轮询找到进程后带上 PID，覆盖层会话的 `waitingWindow` / `injecting` /
+`loading` 文案并入同一阶段）；`mergeLaunchProgress` 只进不退、同文案重复上报不触发重渲染，熔断/失败/取消/
+游戏退出时 `endLaunchProgress()` 把卡片恢复成「启动游戏」。进度进行中按钮仍是 disabled（防重复点击），但带
+`is-launching`：不套用禁用态的 0.5 透明度，也不点亮悬停底色与极光描边；卡片保持空闲时的大小（说明文字
+`contain: inline-size` 单行省略，标题行右侧让开右上角两个图标按钮）。
+
 **从游戏文件启动（不经 Steam）**：`launch_project_zomboid` 的 `launchSource = "files"`（开关在
-启动页 › 启动卡 › 启动设置弹窗里的「从游戏文件启动（离线）」，存 `settings.json` 的 `launchFromGameFiles`，
+设置 › 启动 的「从游戏文件启动（离线）」，存 `settings.json` 的 `launchFromGameFiles`，
 命令 `save_launch_from_game_files`；原来的工具栏硬盘图标按钮已并入该开关）。与 Steam 启动共用同一套前置配置（内存校验 / 加载器 agent / 极速启动 /
 `apply_launch_loader` 写 JSON+BAT / 光影覆写 / 启动时清理内存），差异有三：**不读写 Steam localconfig.vdf**
 （Steam 没装没登录也能玩，`steam_configs` 为空跳过补丁）；**不走 `ProjectZomboid64.exe`**——它是原生启动器，
@@ -267,16 +282,31 @@ ZombieBuddy 在 `LuaManager.init` 反射暴露这些类时抛 `NoClassDefFoundEr
 否则覆盖层会立刻注入并压在弹窗上，用户连错误内容都看不到（2026-11-10 用户实测）。排除后注入继续等真正的
 GLFW 主窗口；弹窗被点掉、进程退出，会话按"游戏进程已退出"正常收场。
 
-**「被拒绝加载的模组」收尾面板**（`overlay-core` 共享解析 + 启动器/DLL 双路）：游戏按 mod.info 的
-`versionMin`/`versionMax` 与 `require` 链拒绝加载模组时（`checkMissingMods` 静默移除，不打日志），
-覆盖层在加载完成时把差异列出来。数据源：console 的 `LOG : Mod … loading <id>` 行（每个实际加载的
-模组一行，`overlay_core::parse_loading_mod_line`）− `default.txt` 启用列表
-（`parse_enabled_mod_ids`，与 lua_mods 共用同一实现）→ 差集（`rejected_mod_ids`）。启动器在
-`track_console` 的四个「成功完成」出口（init 回调 / ≥97% advice / 主菜单标记 / 里程碑静默）计算差集并
-记 launcher.log；**差集为空立即收尾，正常启动不多等一秒**。**没有观察到任何 `loading` 行时不判定**——
-收尾可能发生在 ≥97% advice 那一刻、模组加载行还没出现，否则会把整份 `default.txt` 误报成"全部被拒"
-（2026-11-11 实测 118 个模组全被误报）。差集非空时经 `overlay-reject-warning` 事件
-把清单交给前端弹确认框（列表 + 「进入游戏」），覆盖层本身**不**为此停留——完成回调之后游戏进入
+**「有模组没加载」收尾面板**（`overlay-core` 共享解析，启动器侧 `overlay_session::imp::collect_rejected_mods`）：
+游戏按 mod.info 的 `versionMin`/`versionMax` 与 `require` 链拒绝加载模组时（`checkMissingMods` 静默移除，
+不打日志），覆盖层在加载完成时把差异列出来。判定分两层，**不能混为一谈**（2026-12-26 用户反馈：启动器
+报「Java 模组被拒绝加载」，判的却是 Lua 壳）：
+
+- **Lua 层**：console 的 `LOG : Mod … loading <id>` 行（每个实际加载的模组一行，
+  `overlay_core::parse_loading_mod_line`）− `default.txt` 启用列表（`parse_enabled_mod_ids`，与 lua_mods
+  共用同一实现）→ 差集（`rejected_mod_ids`）。差集里的 id 再按磁盘状态分类（`classify_unloaded_mods`，
+  查 `jar_mods::mod_info_disk_index` 建的 mod.info / mod.info.disabled 索引）：有 `mod.info.disabled` 的是
+  **启动器自己禁用的**（JAR 管理 / 启动前兼容性预检把 mod.info 改名，id 还留在 default.txt 里），只记
+  INFO 日志、不弹窗；磁盘上找不到的是**本机没装**；剩下的才是**游戏拒绝的**。
+- **Java 层**：`loading <id>` 只说明模组的 Lua 壳挂进了 Lua。ZombieBuddy 式的 Java 模组和 Lua 壳共用
+  同一个 mod.info（多写 `javaJarFile` / `javaPkgName`），jar 加没加载只看 ZombieBuddy 的 `[ZB]` 行
+  （`overlay_core::parse_zb_java_entry` / `parse_zb_java_block`）：`[ZB] [?] Blocking Java mod …: <名>
+  (<jar>)` 是点名拒绝，见到就报；`java mod list to load` 里有、`java mod list after processing` 里没有、
+  也没被点名的 jar 算被跳过（ZombieBuddy 本体的 jar 除外）。
+
+启动器在 `track_console` 的四个「成功完成」出口（init 回调 / ≥97% advice / 主菜单标记 / 里程碑静默）计算并
+记 launcher.log；**三类都为空立即收尾，正常启动不多等一秒**。**没有观察到任何 `loading` 行时不判定
+Lua 层**——收尾可能发生在 ≥97% advice 那一刻、模组加载行还没出现，否则会把整份 `default.txt` 误报成
+"全部被拒"（2026-11-11 实测 118 个模组全被误报）；ZombieBuddy 的点名拒绝不受此限。三类里任一非空时经
+`overlay-reject-warning` 事件把 `RejectWarning { rejectedMods, blockedJavaMods: [{ name, reason }],
+missingMods }` 交给前端（`gameProcess.ts` 的 `rejectWarningDialog`）分段弹确认框（被游戏拒绝的 / Java
+部分被 ZombieBuddy 拒绝的，附审批记录位置 `%USERPROFILE%\.zombie_buddy\mod_approvals.json` / 本机
+找不到的，+ 「进入游戏」），覆盖层本身**不**为此停留——完成回调之后游戏进入
 Bink 过场/主菜单阶段，该阶段游戏不合成覆盖层绘制的内容，压上去只会黑屏（2026-11-11 实测：DLL 每帧
 都在画、屏幕全黑），旧设计本就在完成点立即退场，确认交互由启动器窗口承担。
 
@@ -440,6 +470,7 @@ javaCrash（被捕获的 "Exception thrown" 行触发），已改为只认未捕
 | 背景图（6） | `set_background_path`、`list_custom_backgrounds`、`scan_workshop_backgrounds`、`start_workshop_background_scan`、`import_custom_background`、`read_background` |
 | 海报（2） | `read_jar_mod_poster`、`read_lua_mod_poster` |
 | JAR 扫描/模组兼容预检（4） | `start_zombie_buddy_jar_scan`、`find_jar_mods_with_injection_item`、`check_mod_compatibility`、`disable_mods_for_launch` |
+| 模组安全扫描（3） | `mod_security::start_mod_security_scan`（后台线程逐模组发 `mod-security-scan-update`：`started` / `item` / `completed` / `error`；完成后把本次报告归档到 `mod-security-logs/`）、`mod_security::get_mod_security_report`（读日志文件夹里最新一份，目录为空时回退旧的 `mod-security-report.json`）、`mod_security::open_mod_security_log_folder`（资源管理器打开日志文件夹） |
 | Lua 模组（5） | `list_lua_mods`、`set_lua_mod_enabled`、`set_lua_mods_enabled`、`save_lua_mod_order`、`auto_sort_lua_mods` |
 | JAR 决策（3） | `set_zombie_buddy_mod_decision`、`set_zombie_buddy_mods_decisions`、`apply_jar_mod_file_state` |
 | 模组预设（4） | `list_mod_presets`、`save_mod_preset`、`apply_mod_preset`、`delete_mod_preset` |
@@ -487,7 +518,7 @@ javaCrash（被捕获的 "Exception thrown" 行触发），已改为只认未捕
 
 | 路径 | 谁写 | 谁读 | 说明 |
 | --- | --- | --- | --- |
-| `%USERPROFILE%\Zomboid\console.txt` | 游戏 | 启动器（tail） | `[ZB]` 进度与完成标记的唯一来源；启动器只**追加**自己的 `[PZManager]` 记录 |
+| `%USERPROFILE%\Zomboid\console.txt` | 游戏 | 启动器（tail） | `[ZB]` 进度与完成标记的唯一来源；启动器只**追加**自己的 `[PZL2]` 记录 |
 | `%USERPROFILE%\Zomboid\mods\default.txt` | 游戏/启动器 | 启动器 | Lua 模组启用列表与顺序；启动器只替换 `mods{}` 块 |
 | `%USERPROFILE%\Zomboid\options.ini` | 游戏（退出时整份重写）/ 启动器 | 游戏 / 启动器 | 游戏设置：启动器「设置 › 游戏设置」行级读取与修改（`game_options.rs`），每项显示粗略中文名并按小标题分组（`gameOptionsLabels.ts` 16 组：画面模式与性能 / 画质与纹理 / 天气与特效 / 缩放与地图 / 字体与语言 / 界面布局 / 准星与高亮 / 聊天显示 / 信息与提示 / 新手引导与一次性标记 / 声音与音乐 / 语音聊天 / 移动与自动操作 / 键位与手柄 / 镜头与战斗 / 单位与杂项，未收录的键落到「其他」），搜索同时匹配中文名与键名，空分组自动隐藏；游戏运行中只读，写前备份到 `.pzmanager\game-options-backups\`（保留 5 份） |
 | `%USERPROFILE%\Zomboid\viewpoint-shaderpacks\` | 启动器 | 启动器 | 光影包托管目录（下载与导入都落这里） |

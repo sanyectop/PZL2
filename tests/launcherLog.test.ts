@@ -14,8 +14,10 @@ const logSource = readFileSync(
   "utf8",
 );
 
-test("settings › 日志 is wired to the launcher log commands", () => {
-  assert.match(appSource, /settingsPage === "logs"/);
+test("设置 › 百宝箱 › 启动器日志 is wired to the launcher log commands", () => {
+  // 日志不再是独立设置页，而是百宝箱里的一张卡片。
+  assert.match(appSource, /className="pz-toolbox-card">\{launcherLogSettingsContent\}/);
+  assert.doesNotMatch(appSource, /settingsPage === "logs"/);
   assert.match(appSource, /启动器日志/);
   assert.match(appSource, /read_launcher_log/);
   assert.match(appSource, /clear_launcher_log/);

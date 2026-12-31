@@ -188,7 +188,7 @@ const systemCommands: Record<string, (args: Record<string, unknown>) => Promise<
       devBuildId: null,
       pubDate: "2026-11-16",
       notes: "· 版本隔离支持模组整合包一键还原\n· 资源中心新增 CurseForge 光影源\n· 修复覆盖层在双显示器下的闪烁\n· 启动计时精度提升",
-      downloadUrl: "https://github.com/sanyectop/pzmanager-main/releases",
+      downloadUrl: "https://github.com/sanyectop/PZL2/releases",
       releasePageUrl: "https://pzm.sanyec.top",
     };
   },

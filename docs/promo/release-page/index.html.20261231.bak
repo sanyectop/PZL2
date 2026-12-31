@@ -1,0 +1,1096 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>PZL2 · Plain Zomboid Launcher 2 — Project Zomboid 启动器与模组管理器</title>
+<meta name="description" content="PZL2（Plain Zomboid Launcher 2）:Project Zomboid Windows 桌面启动器 + 模组管理器。一键启动、模组管理、创意工坊下载、游戏内覆盖层。" />
+<link rel="icon" type="image/png" href="pzm-logo.png" />
+<link rel="apple-touch-icon" href="pzm-logo.png" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+<script>
+  // 嵌入模式(?wall=true):隐藏顶栏 / 目录 / 页脚,只渲染正文,供启动器内嵌展示。
+  if (new URLSearchParams(location.search).get("wall") === "true") {
+    document.documentElement.dataset.wall = "true";
+  }
+</script>
+<script>
+  // 提前应用主题,避免闪烁;未设置过时默认亮色
+  document.documentElement.dataset.theme =
+    localStorage.getItem("pzm-theme") || "light";
+</script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" />
+<style>
+  :root {
+    --bg: #f7f8fa;
+    --bg-soft: #eff1f4;
+    --panel: rgba(255, 255, 255, 0.65);
+    --panel-strong: rgba(255, 255, 255, 0.85);
+    --border: rgba(17, 24, 39, 0.1);
+    --text: #1a1d23;
+    --text-dim: #5c6470;
+    --accent: #2b7de0;
+    --accent-2: #7c5cff;
+    --accent-3: #22b8cf;
+    --accent-soft: rgba(43, 125, 224, 0.1);
+    --nav-bg: rgba(247, 248, 250, 0.78);
+    --shadow: 0 10px 30px rgba(17, 24, 39, 0.08);
+    --glow: 0 12px 40px rgba(43, 125, 224, 0.25);
+    --grad: linear-gradient(120deg, #2b7de0, #7c5cff 55%, #22b8cf);
+  }
+  html[data-theme="dark"] {
+    --bg: #0c0e12;
+    --bg-soft: #14171d;
+    --panel: rgba(255, 255, 255, 0.04);
+    --panel-strong: rgba(255, 255, 255, 0.08);
+    --border: rgba(255, 255, 255, 0.09);
+    --text: #e8eaf0;
+    --text-dim: #9aa1ad;
+    --accent: #4da3ff;
+    --accent-2: #9d7cff;
+    --accent-3: #3fd0e8;
+    --accent-soft: rgba(77, 163, 255, 0.14);
+    --nav-bg: rgba(12, 14, 18, 0.78);
+    --shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+    --glow: 0 12px 40px rgba(77, 163, 255, 0.3);
+    --grad: linear-gradient(120deg, #4da3ff, #9d7cff 55%, #3fd0e8);
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: "Inter", "Segoe UI", "Microsoft YaHei", "PingFang SC", system-ui, sans-serif;
+    line-height: 1.6;
+    -webkit-font-smoothing: antialiased;
+    transition: background 0.3s ease, color 0.3s ease;
+    overflow-x: hidden;
+  }
+  /* 全页极光背景 */
+  body::before {
+    content: ""; position: fixed; inset: -20%; z-index: -1; pointer-events: none;
+    background:
+      radial-gradient(38vw 38vw at 12% 18%, rgba(43, 125, 224, 0.16), transparent 65%),
+      radial-gradient(34vw 34vw at 88% 28%, rgba(124, 92, 255, 0.13), transparent 65%),
+      radial-gradient(30vw 30vw at 55% 90%, rgba(34, 184, 207, 0.12), transparent 65%);
+    animation: aurora 16s ease-in-out infinite alternate;
+  }
+  html[data-theme="dark"] body::before {
+    background:
+      radial-gradient(38vw 38vw at 12% 18%, rgba(77, 163, 255, 0.13), transparent 65%),
+      radial-gradient(34vw 34vw at 88% 28%, rgba(157, 124, 255, 0.11), transparent 65%),
+      radial-gradient(30vw 30vw at 55% 90%, rgba(63, 208, 232, 0.09), transparent 65%);
+  }
+  @keyframes aurora {
+    0%   { transform: translate(0, 0) scale(1); }
+    50%  { transform: translate(2.5%, -2%) scale(1.06); }
+    100% { transform: translate(-2%, 2.5%) scale(1.03); }
+  }
+  img { display: block; max-width: 100%; }
+  a { color: inherit; text-decoration: none; }
+
+  .wrap { max-width: 1080px; margin: 0 auto; padding: 0 24px; }
+
+  .grad-text {
+    background: var(--grad);
+    -webkit-background-clip: text; background-clip: text;
+    -webkit-text-fill-color: transparent; color: transparent;
+  }
+
+  /* ---------- Top nav ---------- */
+  .topnav {
+    position: sticky; top: 0; z-index: 10;
+    background: var(--nav-bg);
+    backdrop-filter: blur(14px) saturate(1.4);
+    border-bottom: 1px solid var(--border);
+    animation: navIn 0.5s ease both;
+  }
+  .topnav::after {
+    content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 1px;
+    background: linear-gradient(90deg, transparent, rgba(43, 125, 224, 0.55), rgba(124, 92, 255, 0.55), transparent);
+  }
+  @keyframes navIn { from { transform: translateY(-100%); } to { transform: none; } }
+  .nav-inner { display: flex; align-items: center; justify-content: space-between; height: 60px; }
+  .nav-brand {
+    display: flex; align-items: center; gap: 10px;
+    font-weight: 700; letter-spacing: 3px; font-size: 15px;
+  }
+  .nav-brand img { width: 28px; height: 28px; border-radius: 7px; }
+  .nav-links { display: flex; align-items: center; gap: 22px; font-size: 14px; }
+  .nav-links a { color: var(--text-dim); transition: color 0.15s ease; position: relative; }
+  .nav-links a:not(.nav-cta):hover { color: var(--text); }
+  .nav-links a:not(.nav-cta)::after {
+    content: ""; position: absolute; left: 0; right: 100%; bottom: -5px; height: 2px;
+    background: var(--grad); border-radius: 2px; transition: right 0.25s ease;
+  }
+  .nav-links a:not(.nav-cta):hover::after { right: 0; }
+  .nav-cta {
+    background: var(--grad); background-size: 160% 100%; color: #fff !important;
+    padding: 7px 20px; border-radius: 9px; font-weight: 600;
+    transition: transform 0.15s ease, box-shadow 0.2s ease, background-position 0.3s ease;
+    box-shadow: 0 4px 14px rgba(43, 125, 224, 0.3);
+  }
+  .nav-cta:hover { transform: translateY(-1px); box-shadow: 0 6px 22px rgba(43, 125, 224, 0.45); background-position: 100% 0; }
+  .afdian-link { color: var(--accent); font-weight: 600; }
+
+  /* 爱发电支持条：Hero 下载按钮下方的独立细条,头像 + 名字 + 口号,不挤占正文。 */
+  .support-strip {
+    display: inline-flex;
+    align-items: center;
+    gap: 12px;
+    margin-top: 18px;
+    padding: 10px 18px 10px 12px;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background: var(--panel-strong);
+    box-shadow: var(--shadow);
+    transition: transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease;
+  }
+  .support-strip:hover { transform: translateY(-1px); border-color: var(--accent); box-shadow: var(--glow); }
+  .support-strip img { width: 34px; height: 34px; border-radius: 50%; object-fit: cover; }
+  .support-strip .support-copy { display: flex; flex-direction: column; line-height: 1.25; }
+  .support-strip strong { font-size: 14px; }
+  .support-strip small { color: var(--text-dim); font-size: 12px; }
+  .support-strip .fa-heart { margin-left: 6px; color: #ff5c8a; }
+  .theme-btn {
+    background: var(--panel); border: 1px solid var(--border); color: var(--text-dim);
+    width: 34px; height: 34px; border-radius: 9px; cursor: pointer;
+    font-size: 15px; transition: color 0.15s ease, border-color 0.15s ease, transform 0.3s ease;
+  }
+  .theme-btn:hover { color: var(--accent); border-color: var(--accent); transform: rotate(20deg); }
+
+  /* ---------- Hero ---------- */
+  .hero {
+    position: relative;
+    overflow: hidden;
+    padding: 96px 0 80px;
+    text-align: center;
+  }
+  /* 英雄区流光圆 */
+  .orb {
+    position: absolute; border-radius: 50%; filter: blur(70px); opacity: 0.4;
+    pointer-events: none;
+  }
+  html[data-theme="dark"] .orb { opacity: 0.3; }
+  .orb.o1 { width: 420px; height: 420px; left: -120px; top: -140px;
+    background: radial-gradient(circle at 35% 35%, rgba(43, 125, 224, 0.55), transparent 70%);
+    animation: drift1 13s ease-in-out infinite alternate; }
+  .orb.o2 { width: 360px; height: 360px; right: -100px; top: -60px;
+    background: radial-gradient(circle at 60% 40%, rgba(124, 92, 255, 0.5), transparent 70%);
+    animation: drift2 16s ease-in-out infinite alternate; }
+  .orb.o3 { width: 300px; height: 300px; left: 42%; bottom: -180px;
+    background: radial-gradient(circle at 50% 50%, rgba(34, 184, 207, 0.42), transparent 70%);
+    animation: drift3 18s ease-in-out infinite alternate; }
+  @keyframes drift1 { to { transform: translate(60px, 40px) scale(1.15); } }
+  @keyframes drift2 { to { transform: translate(-50px, 50px) scale(0.92); } }
+  @keyframes drift3 { to { transform: translate(-40px, -40px) scale(1.1); } }
+  /* 细点网格 */
+  .hero::before {
+    content: ""; position: absolute; inset: 0; pointer-events: none;
+    background-image: radial-gradient(rgba(17, 24, 39, 0.09) 1px, transparent 1px);
+    background-size: 26px 26px;
+    mask-image: radial-gradient(560px 340px at 50% 30%, #000 30%, transparent 75%);
+    -webkit-mask-image: radial-gradient(560px 340px at 50% 30%, #000 30%, transparent 75%);
+  }
+  html[data-theme="dark"] .hero::before {
+    background-image: radial-gradient(rgba(255, 255, 255, 0.07) 1px, transparent 1px);
+  }
+  .hero .wrap { position: relative; }
+
+  /* 英雄区左右分栏:左侧标题/文案/按钮,右侧一张界面预览(挪自「界面一览」)。 */
+  .hero-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
+    gap: clamp(28px, 5vw, 56px);
+    align-items: center;
+  }
+  .hero-copy { text-align: left; min-width: 0; }
+  .hero-copy .logo-row { justify-content: flex-start; }
+  .hero-copy .tagline { margin: 20px 0 0; }
+  .hero-copy .chips { justify-content: flex-start; }
+  .hero-copy .downloads { justify-content: flex-start; }
+  .hero-shot {
+    margin: 0;
+    border-radius: 16px;
+    border: 1px solid var(--border);
+    box-shadow: var(--shadow), 0 24px 60px rgba(15, 23, 42, 0.22);
+    overflow: hidden;
+    background: var(--panel);
+    transform: perspective(1200px) rotateY(-4deg) rotateX(2deg);
+    transition: transform 0.45s ease, box-shadow 0.45s ease;
+  }
+  .hero-shot:hover {
+    transform: perspective(1200px) rotateY(0) rotateX(0);
+    box-shadow: var(--shadow), 0 30px 70px rgba(15, 23, 42, 0.3);
+  }
+  .hero-shot img { display: block; width: 100%; height: auto; }
+  .hero-shot figcaption {
+    padding: 10px 16px; font-size: 12.5px; color: var(--text-dim);
+    border-top: 1px solid var(--border); text-align: center;
+  }
+  @media (max-width: 980px) {
+    .hero-grid { grid-template-columns: 1fr; }
+    .hero-copy { text-align: center; }
+    .hero-copy .logo-row,
+    .hero-copy .chips,
+    .hero-copy .downloads { justify-content: center; }
+    .hero-copy .tagline { margin: 20px auto 0; }
+    .hero-shot { transform: none; max-width: 640px; margin: 0 auto; }
+  }
+  @media (max-width: 480px) {
+    .logo { width: 44px; height: 44px; }
+    .downloads { gap: 12px; }
+    .downloads .btn { flex: 1 1 100%; justify-content: center; }
+    /* 窄屏收起次级导航项,防止整页被导航撑出横向滚动 */
+    .nav-links { gap: 14px; }
+    .nav-links a.nav-secondary { display: none; }
+  }
+
+  .logo-row { display: flex; align-items: center; justify-content: center; gap: 16px; }
+  .logo {
+    width: 60px; height: 60px; border-radius: 14px;
+    box-shadow: var(--shadow), 0 0 0 1px rgba(43, 125, 224, 0.18);
+    animation: floaty 4s ease-in-out infinite;
+  }
+  @keyframes floaty {
+    0%, 100% { transform: translateY(0); }
+    50% { transform: translateY(-7px); }
+  }
+  .brand {
+    font-size: clamp(26px, 6.5vw, 44px); font-weight: 800; letter-spacing: clamp(2px, 0.5vw, 6px);
+    background: var(--grad); background-size: 200% 100%;
+    -webkit-background-clip: text; background-clip: text;
+    -webkit-text-fill-color: transparent; color: transparent;
+    animation: gradShift 6s ease infinite;
+  }
+  @keyframes gradShift {
+    0%, 100% { background-position: 0% 50%; }
+    50% { background-position: 100% 50%; }
+  }
+  .tagline {
+    margin: 20px auto 0; max-width: 640px;
+    font-size: 18px; color: var(--text-dim);
+  }
+  .chips {
+    display: flex; flex-wrap: wrap; justify-content: center; gap: 10px;
+    margin-top: 24px;
+  }
+  .chip {
+    font-size: 13px; color: var(--text-dim);
+    background: var(--panel); border: 1px solid var(--border);
+    backdrop-filter: blur(8px);
+    border-radius: 999px; padding: 6px 16px;
+    transition: border-color 0.2s ease, transform 0.2s ease;
+  }
+  .chip:hover { border-color: var(--accent); transform: translateY(-2px); }
+
+  .downloads {
+    display: flex; flex-wrap: wrap; justify-content: center; gap: 16px;
+    margin-top: 40px;
+  }
+  .btn {
+    position: relative; overflow: hidden;
+    display: inline-flex; align-items: center; gap: 10px;
+    padding: 14px 28px; border-radius: 13px;
+    font-size: 16px; font-weight: 600;
+    border: 1px solid var(--border);
+    background: var(--panel-strong);
+    backdrop-filter: blur(8px);
+    transition: transform 0.18s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+  }
+  .btn:hover { transform: translateY(-3px); border-color: var(--accent); box-shadow: var(--glow); }
+  .btn i { font-size: 18px; }
+  .btn::after {
+    content: ""; position: absolute; top: 0; bottom: 0; left: -80%; width: 50%;
+    background: linear-gradient(100deg, transparent, rgba(255, 255, 255, 0.45), transparent);
+    transform: skewX(-20deg); transition: left 0.55s ease;
+  }
+  .btn:hover::after { left: 130%; }
+  .btn-primary {
+    background: var(--grad); background-size: 170% 100%; border: none; color: #fff;
+    box-shadow: 0 6px 20px rgba(43, 125, 224, 0.35);
+  }
+  .btn-primary::after {
+    background: linear-gradient(100deg, transparent, rgba(255, 255, 255, 0.35), transparent);
+  }
+  .btn-primary:hover { box-shadow: 0 10px 30px rgba(43, 125, 224, 0.5); background-position: 100% 0; }
+  /* 高亮下载入口：描边 + 渐变底 + 彩色阴影，和普通按钮拉开层级。 */
+  .btn-highlight {
+    border-color: var(--accent);
+    background: linear-gradient(135deg, rgba(43, 125, 224, 0.14), rgba(124, 92, 255, 0.14));
+    box-shadow: 0 0 0 1px var(--accent-soft), 0 8px 22px rgba(43, 125, 224, 0.22);
+  }
+  .btn-highlight:hover {
+    border-color: var(--accent-2);
+    box-shadow: 0 0 0 1px rgba(124, 92, 255, 0.35), 0 10px 28px rgba(124, 92, 255, 0.28);
+  }
+  .btn-highlight i { color: var(--accent); }
+  .btn-highlight small { color: var(--accent); font-weight: 600; opacity: 1; }
+  .btn small { display: block; font-size: 11px; font-weight: 400; opacity: 0.8; text-align: left; }
+  .dl-note { margin-top: 16px; font-size: 13px; color: var(--text-dim); }
+  /* 次要下载入口：从按钮阵列里移出来，保留可达性但不抢主按钮的视觉。 */
+  .downloads-more { margin-top: 12px; font-size: 12.5px; color: var(--text-dim); line-height: 1.9; }
+  .downloads-more a { color: var(--accent); font-weight: 600; }
+  .downloads-more a:hover { text-decoration: underline; }
+  .downloads-more span { margin: 0 6px; color: var(--border); }
+
+  /* ---------- 入场动画 ---------- */
+  .fade-in { opacity: 0; animation: fadeUp 0.7s ease forwards; }
+  .d1 { animation-delay: 0.05s; } .d2 { animation-delay: 0.15s; }
+  .d3 { animation-delay: 0.25s; } .d4 { animation-delay: 0.35s; }
+  .d5 { animation-delay: 0.45s; } .d6 { animation-delay: 0.55s; }
+  @keyframes fadeUp {
+    from { opacity: 0; transform: translateY(20px); }
+    to { opacity: 1; transform: none; }
+  }
+  /* 滚动渐入 */
+  .reveal {
+    opacity: 0; transform: translateY(28px);
+    transition: opacity 0.6s ease, transform 0.6s ease;
+  }
+  .reveal.in { opacity: 1; transform: none; }
+
+  /* ---------- Sections ---------- */
+  section { padding: 72px 0; position: relative; }
+  .section-title {
+    font-size: 30px; font-weight: 800; text-align: center; letter-spacing: 1px;
+  }
+  .section-title::after {
+    content: ""; display: block; width: 58px; height: 3px; margin: 14px auto 0;
+    border-radius: 3px; background: var(--grad); background-size: 200% 100%;
+    animation: gradShift 6s ease infinite;
+  }
+  .section-sub {
+    text-align: center; color: var(--text-dim);
+    margin: 16px auto 0; max-width: 560px; font-size: 15px;
+  }
+
+  /* ---------- Features ---------- */
+  .features {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+    gap: 18px; margin-top: 48px;
+  }
+  .feature {
+    position: relative;
+    background: var(--panel); border: 1px solid var(--border);
+    backdrop-filter: blur(10px);
+    border-radius: 16px; padding: 26px 24px 22px;
+    transition: border-color 0.25s ease, box-shadow 0.25s ease, transform 0.25s ease;
+  }
+  .feature::before {
+    content: ""; position: absolute; inset: -1px; border-radius: 17px; padding: 1px;
+    background: var(--grad); opacity: 0;
+    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor; mask-composite: exclude;
+    transition: opacity 0.25s ease; pointer-events: none;
+  }
+  .feature:hover { transform: translateY(-5px); box-shadow: var(--glow); }
+  .feature:hover::before { opacity: 0.7; }
+  .feature .icon {
+    width: 48px; height: 48px; border-radius: 13px;
+    display: flex; align-items: center; justify-content: center;
+    background: var(--grad); color: #fff; font-size: 19px;
+    box-shadow: 0 6px 16px rgba(43, 125, 224, 0.3);
+    transition: transform 0.25s ease;
+  }
+  .feature:hover .icon { transform: scale(1.1) rotate(-8deg); }
+  .feature h3 { font-size: 16.5px; font-weight: 700; margin: 15px 0 8px; }
+  .feature p { font-size: 14px; color: var(--text-dim); }
+
+  /* ---------- Screenshots ---------- */
+  .shots { display: grid; gap: 32px; margin-top: 48px; }
+  .shot {
+    position: relative;
+    border-radius: 16px; overflow: hidden; border: 1px solid var(--border);
+    background: var(--bg-soft); box-shadow: var(--shadow);
+    transition: box-shadow 0.3s ease, transform 0.3s ease, border-color 0.3s ease;
+  }
+  .shot:hover { transform: translateY(-4px); border-color: var(--accent); box-shadow: var(--glow); }
+  .shot img {
+    width: 100%; height: auto;
+    transition: transform 0.45s ease;
+  }
+  .shot:hover img { transform: scale(1.025); }
+  .shot figcaption {
+    padding: 13px 18px; font-size: 14px; color: var(--text-dim);
+    border-top: 1px solid var(--border);
+  }
+  .shot figcaption b { color: var(--text); font-weight: 600; margin-right: 8px; }
+  .shot:hover figcaption b {
+    background: var(--grad);
+    -webkit-background-clip: text; background-clip: text;
+    -webkit-text-fill-color: transparent; color: transparent;
+  }
+
+  /* ---------- Docs ---------- */
+  .doc-cards {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+    gap: 18px; margin-top: 48px;
+  }
+  .doc-card {
+    position: relative; display: block;
+    background: var(--panel); border: 1px solid var(--border);
+    backdrop-filter: blur(10px);
+    border-radius: 16px; padding: 22px;
+    transition: box-shadow 0.25s ease, transform 0.25s ease, border-color 0.25s ease;
+  }
+  .doc-card:hover {
+    border-color: var(--accent);
+    transform: translateY(-3px); box-shadow: var(--glow);
+  }
+  .doc-card h3 { font-size: 15px; font-weight: 700; display: flex; align-items: center; gap: 10px; }
+  .doc-card h3 i {
+    color: #fff;
+    width: 30px; height: 30px; border-radius: 9px; font-size: 13px;
+    display: inline-flex; align-items: center; justify-content: center;
+    background: var(--grad);
+    box-shadow: 0 4px 10px rgba(43, 125, 224, 0.28);
+  }
+  .doc-card p { font-size: 13.5px; color: var(--text-dim); margin-top: 8px; }
+  .doc-card .go { margin-top: 12px; font-size: 13px; color: var(--accent); }
+  .doc-card:hover .go i { animation: slideRight 0.6s ease infinite; }
+  @keyframes slideRight {
+    0%, 100% { transform: translateX(0); }
+    50% { transform: translateX(4px); }
+  }
+
+  /* ---------- 常驻动效（缓慢、低对比，避免抢占内容） ---------- */
+  /* 顶栏下沿的流光横向缓慢扫过 */
+  .topnav::after {
+    background-size: 200% 100%;
+    animation: navSweep 9s linear infinite;
+  }
+  @keyframes navSweep {
+    0% { background-position: 0% 0; }
+    100% { background-position: 200% 0; }
+  }
+  /* 英雄区点阵缓慢漂移（背景尺寸 26px，位移一格即无缝循环） */
+  .hero::before { animation: gridDrift 26s linear infinite; }
+  @keyframes gridDrift {
+    to { background-position: 26px 26px; }
+  }
+  /* 功能图标缓慢呼吸：错开相位，整排不会同步闪 */
+  .feature .icon { animation: iconBreathe 6.5s ease-in-out infinite; }
+  .feature:nth-child(2n) .icon { animation-delay: -1.6s; }
+  .feature:nth-child(3n) .icon { animation-delay: -3.2s; }
+  .feature:nth-child(5n) .icon { animation-delay: -4.4s; }
+  @keyframes iconBreathe {
+    0%, 100% { box-shadow: 0 6px 16px rgba(43, 125, 224, 0.28); }
+    50% { box-shadow: 0 10px 26px rgba(124, 92, 255, 0.5); }
+  }
+  /* Logo 光晕呼吸（与 floaty 叠加） */
+  .logo {
+    animation: floaty 4s ease-in-out infinite, logoGlow 5.5s ease-in-out infinite;
+  }
+  @keyframes logoGlow {
+    0%, 100% { box-shadow: var(--shadow), 0 0 0 1px rgba(43, 125, 224, 0.18); }
+    50% { box-shadow: var(--shadow), 0 0 0 7px rgba(43, 125, 224, 0.08); }
+  }
+
+  /* ---------- 社区口碑：双排行进跑马灯 ---------- */
+  #community { overflow: hidden; }
+  .marquee-wrap {
+    margin-top: 42px;
+    overflow: hidden;
+    -webkit-mask-image: linear-gradient(90deg, transparent, #000 8%, #000 92%, transparent);
+    mask-image: linear-gradient(90deg, transparent, #000 8%, #000 92%, transparent);
+  }
+  .marquee {
+    display: flex;
+    width: max-content;
+    animation: marqueeScroll 52s linear infinite;
+  }
+  .marquee + .marquee {
+    margin-top: 16px;
+    animation: marqueeScroll 64s linear infinite reverse;
+  }
+  .marquee:hover { animation-play-state: paused; }
+  /* 两组内容完全一致，位移 -50% 即无缝衔接；padding 让接缝处保持同样的间距 */
+  .marquee-group { display: flex; gap: 16px; padding-right: 16px; }
+  @keyframes marqueeScroll {
+    from { transform: translateX(0); }
+    to { transform: translateX(-50%); }
+  }
+  .quote-card {
+    flex: 0 0 auto;
+    width: 340px;
+    padding: 18px 20px;
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    background: var(--panel);
+    backdrop-filter: blur(10px);
+    box-shadow: var(--shadow);
+    transition: border-color 0.25s ease, transform 0.25s ease, box-shadow 0.25s ease;
+  }
+  .quote-card:hover {
+    border-color: var(--accent);
+    transform: translateY(-3px);
+    box-shadow: var(--glow);
+  }
+  .quote-card blockquote { font-size: 14px; line-height: 1.75; color: var(--text); }
+  .quote-card figcaption {
+    display: flex; align-items: center; gap: 8px;
+    margin-top: 12px; font-size: 12.5px; color: var(--text-dim);
+  }
+  .quote-card figcaption::before {
+    content: ""; width: 18px; height: 1px; background: var(--grad);
+  }
+  .quote-name { color: var(--text); font-weight: 600; }
+  .quote-region { opacity: 0.75; }
+  .quote-source {
+    margin-top: 24px; text-align: center;
+    font-size: 12.5px; color: var(--text-dim); opacity: 0.8;
+  }
+  @media (max-width: 640px) {
+    .quote-card { width: 280px; }
+  }
+
+  /* ---------- Footer ---------- */
+  footer {
+    position: relative;
+    border-top: 1px solid var(--border);
+    padding: 40px 0 48px; text-align: center;
+    color: var(--text-dim); font-size: 13px;
+  }
+  footer::before {
+    content: ""; position: absolute; top: -1px; left: 0; right: 0; height: 1px;
+    background: linear-gradient(90deg, transparent, rgba(43, 125, 224, 0.5), rgba(124, 92, 255, 0.5), transparent);
+  }
+  footer .links { display: flex; flex-wrap: wrap; justify-content: center; gap: 24px; margin-bottom: 14px; }
+  footer .links a { transition: color 0.15s ease; }
+  footer .links a:hover { color: var(--accent); }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation: none !important; transition: none !important; }
+    .fade-in, .reveal { opacity: 1; transform: none; }
+    /* 跑马灯停掉动画后改为换行平铺，避免只露出第一屏 */
+    .marquee { width: 100%; flex-wrap: wrap; }
+    .marquee-group { flex-wrap: wrap; padding-right: 0; }
+    .marquee-group[aria-hidden="true"] { display: none; }
+  }
+  @media (max-width: 640px) {
+    .hero { padding: 64px 0 48px; }
+    .brand { font-size: 32px; }
+    .btn { width: 100%; justify-content: center; }
+    .downloads { flex-direction: column; align-items: stretch; }
+    .nav-links a:not(.nav-cta) { display: none; }
+  }
+  /* ---------- wall=true 嵌入模式 ---------- */
+  html[data-wall="true"] .topnav,
+  html[data-wall="true"] .toc,
+  html[data-wall="true"] footer,
+  html[data-wall="true"] .back-top { display: none !important; }
+  html[data-wall="true"] .layout {
+    grid-template-columns: 1fr;
+    max-width: 880px;
+    padding-top: 28px;
+  }
+  html[data-wall="true"] { scroll-padding-top: 24px; }
+  
+  /* ---------- 页眉：Steam 资源加速站（状态点 + 跳转） ---------- */
+  .nav-status {
+    display: inline-flex; align-items: center; gap: 7px;
+    padding: 5px 10px 5px 9px;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background: var(--panel);
+    color: var(--text-dim);
+    font-size: 13px;
+    white-space: nowrap;
+    transition: color 0.15s ease, border-color 0.15s ease, background 0.15s ease;
+  }
+  .nav-status:hover { color: var(--text); border-color: var(--accent); }
+  .nav-status-dot {
+    width: 7px; height: 7px; flex: 0 0 auto;
+    border-radius: 50%; background: #9ca3af;
+  }
+  /* 在线：绿色 + 缓慢扩散的光环（常驻动效，不抢注意力） */
+  .nav-status-dot[data-state="online"] { background: #22c55e; animation: statusPulse 2.6s ease-out infinite; }
+  .nav-status-dot[data-state="degraded"] { background: #f59e0b; }
+  .nav-status-dot[data-state="offline"] { background: #ef4444; }
+  .nav-status-dot[data-state="checking"] { animation: statusBlink 1.4s ease-in-out infinite; }
+  @keyframes statusPulse {
+    0% { box-shadow: 0 0 0 0 rgba(34, 197, 94, 0.45); }
+    70% { box-shadow: 0 0 0 6px rgba(34, 197, 94, 0); }
+    100% { box-shadow: 0 0 0 0 rgba(34, 197, 94, 0); }
+  }
+  @keyframes statusBlink { 50% { opacity: 0.35; } }
+  /* 窄屏只保留状态圆点，避免把导航挤爆 */
+  @media (max-width: 960px) {
+    .nav-status { padding: 6px; border-radius: 999px; }
+    .nav-status-text { display: none; }
+  }
+</style>
+</head>
+<body>
+
+<!-- ================= Top nav ================= -->
+<nav class="topnav">
+  <div class="wrap nav-inner">
+    <a class="nav-brand" href="#"><img src="pzm-logo.png" alt="" />PZL2</a>
+    <div class="nav-links">
+      <a class="nav-secondary" href="#screenshots">界面</a>
+      <a class="nav-secondary" href="#features">功能</a>
+      <a class="nav-secondary" href="#community">口碑</a>
+      <a class="nav-secondary" href="docs.html">文档</a>
+      <a class="nav-secondary" href="/recommend/">UP 推荐</a>
+      <a href="https://github.com/sanyectop/PZL2" target="_blank" rel="noopener" title="GitHub"><i class="fa-brands fa-github"></i> GitHub</a>
+      <a class="nav-status" href="https://pzmlan.sanyec.top/" id="relayStatus" target="_blank" rel="noopener" title="Steam 资源加速站 · 检测中" aria-label="Steam 资源加速站，正在检测状态，点击打开">
+        <span class="nav-status-dot" data-state="checking" aria-hidden="true"></span>
+        <span class="nav-status-text">Steam 加速站</span>
+      </a>
+      <a href="https://ifdian.net/a/sanyee" target="_blank" rel="noopener" title="爱发电 · 叁葉" class="afdian-link"><i class="fa-solid fa-mug-hot"></i> 爱发电</a>
+      <button class="theme-btn" id="themeBtn" title="切换主题"><i class="fa-solid fa-moon"></i></button>
+      <a class="nav-cta" href="#downloads">下载</a>
+    </div>
+  </div>
+</nav>
+
+<!-- ================= Hero ================= -->
+<header class="hero" id="downloads">
+  <div class="orb o1"></div>
+  <div class="orb o2"></div>
+  <div class="orb o3"></div>
+  <div class="wrap">
+    <div class="hero-grid">
+      <div class="hero-copy">
+        <div class="logo-row fade-in d1">
+          <img class="logo" src="pzm-logo.png" alt="PZL2 Logo" />
+          <div class="brand">PZL2</div>
+        </div>
+        <p class="tagline fade-in d2">Plain Zomboid Launcher 2 —— Project Zomboid 桌面启动器 + 模组管理器,一键启动、模组与光影管理、创意工坊浏览下载、游戏内加载覆盖层,一个应用全搞定。</p>
+
+        <div class="chips fade-in d3">
+          <span class="chip">Windows x64</span>
+          <span class="chip">Tauri 2 · Rust · React</span>
+          <span class="chip">大陆网络可用</span>
+          <span class="chip">免费使用</span>
+        </div>
+
+        <div class="downloads fade-in d4">
+          <a class="btn btn-primary" id="dlInstaller" href="https://github.com/sanyectop/PZL2/releases/download/v1.8.261206/PZManager_1.8.261206_x64-setup.exe" target="_blank" rel="noopener">
+            <i class="fa-brands fa-windows"></i>
+            <span>Windows 安装包<small>最新版 · 直接下载</small></span>
+          </a>
+          <a class="btn" id="dlPortable" href="https://github.com/sanyectop/PZL2/releases/download/v1.8.261206/PZManager_1.8.261206_x64_portable.zip" target="_blank" rel="noopener">
+            <i class="fa-solid fa-file-zipper"></i>
+            <span>Windows 便携版<small>解压即用 · 直接下载</small></span>
+          </a>
+          <a class="btn btn-highlight" href="https://pan.quark.cn/s/24a1e1effc2d" target="_blank" rel="noopener">
+            <i class="fa-solid fa-cloud-arrow-down"></i>
+            <span>夸克网盘<small>推荐 · 无需提取码</small></span>
+          </a>
+          <a class="btn btn-highlight" href="https://www.alipan.com/s/P48dHzfVspx" target="_blank" rel="noopener">
+            <i class="fa-solid fa-cloud-arrow-down"></i>
+            <span>阿里云盘<small>推荐 · 高速下载</small></span>
+          </a>
+        </div>
+        <p class="downloads-more fade-in d4">
+          更多：
+          <a href="https://pzm.sanyec.top/demo" target="_blank" rel="noopener">在线 demo</a>
+          <span aria-hidden="true">·</span>
+          <a href="https://pan.huang1111.cn/s/E67XDib" target="_blank" rel="noopener">huang1111 网盘</a>
+          <span aria-hidden="true">·</span>
+          <a href="docs.html">阅读文档</a>
+        </p>
+        <a class="support-strip fade-in d5" href="https://ifdian.net/a/sanyee" target="_blank" rel="noopener" title="爱发电 · 支持叁葉">
+          <img src="developer.png" alt="叁葉 头像" />
+          <span class="support-copy"><strong>叁葉</strong><small>爱发电 · 请作者喝杯咖啡,支持持续更新</small></span>
+          <i class="fa-solid fa-heart"></i>
+        </a>
+        <p class="dl-note fade-in d5">Windows 安装包 / 便携版直链、阿里云盘、夸克与 huang1111 网盘均可下载。当前版本:v1.8.261206</p>
+      </div>
+      <figure class="hero-shot fade-in d3">
+        <img src="shots/01-launch.jpg" alt="PZL2 启动页界面预览" />
+        <figcaption>启动页 · 自动检测游戏环境,选好内存与背景,点击即玩</figcaption>
+      </figure>
+    </div>
+  </div>
+</header>
+
+<!-- ================= Community ================= -->
+<section id="community">
+  <div class="wrap">
+    <h2 class="section-title reveal">社区口碑</h2>
+    <p class="section-sub reveal">来自 B 站评论区的真实反馈,逐字摘录(括号表情已省略)。</p>
+  </div>
+  <div class="marquee-wrap reveal" role="list" aria-label="B 站精选评论">
+    <div class="marquee">
+      <div class="marquee-group">
+        <figure class="quote-card" role="listitem">
+          <blockquote>有一说一，作者做出这个驱动器是真的让我眼前一亮，非常欣赏，感觉和PCL作者一样拥有奉献精神，这个东西做起来是非常耗费时间精力的，不知道该怎么说，就像这个动漫一样，向作者表达崇高的敬意。</blockquote>
+          <figcaption><span class="quote-name">bili_61315391118</span><span class="quote-region">· 湖北</span></figcaption>
+        </figure>
+        <figure class="quote-card" role="listitem">
+          <blockquote>我们蒋辉也有自己的pcl了</blockquote>
+          <figcaption><span class="quote-name">南禄贞</span><span class="quote-region">· 湖南</span></figcaption>
+        </figure>
+        <figure class="quote-card" role="listitem">
+          <blockquote>致敬伟大的工具和mod作者</blockquote>
+          <figcaption><span class="quote-name">不正经的狄胖胖</span><span class="quote-region">· 浙江</span></figcaption>
+        </figure>
+        <figure class="quote-card" role="listitem">
+          <blockquote>我们pz玩家终于吃上细糠了</blockquote>
+          <figcaption><span class="quote-name">ElvishBird</span><span class="quote-region">· 吉林</span></figcaption>
+        </figure>
+        <figure class="quote-card" role="listitem">
+          <blockquote>这个确实好用，之前太麻烦了</blockquote>
+          <figcaption><span class="quote-name">Elc_elc</span><span class="quote-region">· 重庆</span></figcaption>
+        </figure>
+        <figure class="quote-card" role="listitem">
+          <blockquote>伟大，无需多言</blockquote>
+          <figcaption><span class="quote-name">梦醒时分微醺</span><span class="quote-region">· 安徽</span></figcaption>
+        </figure>
+        <figure class="quote-card" role="listitem">
+          <blockquote>无私奉献改善别人生活的人，你值得我的硬币</blockquote>
+          <figcaption><span class="quote-name">派大星就叫派大星</span><span class="quote-region">· 上海</span></figcaption>
+        </figure>
+        <figure class="quote-card" role="listitem">
+          <blockquote>有点伟大了</blockquote>
+          <figcaption><span class="quote-name">C克力</span><span class="quote-region">· 广东</span></figcaption>
+        </figure>
+        <figure class="quote-card" role="listitem">
+          <blockquote>这有点用的，我最近一直有这个问题，一直卡在那个界面，等个七八分钟，说要反复进两三次才能打开游戏，现在弄这个还是可以等个一两分钟就可以进入了</blockquote>
+          <figcaption><span class="quote-name">鹿角港_躲卟濄の记意</span><span class="quote-region">· 广东</span></figcaption>
+        </figure>
+        <figure class="quote-card" role="listitem">
+          <blockquote>这是好事啊，官方的启动程序有bug，会导致zgc开不了。</blockquote>
+          <figcaption><span class="quote-name">明月今锋</span><span class="quote-region">· 福建</span></figcaption>
+        </figure>
+        <figure class="quote-card" role="listitem">
+          <blockquote>启动器背景图好好看</blockquote>
+          <figcaption><span class="quote-name">小德每天睡大觉</span><span class="quote-region">· 浙江</span></figcaption>
+        </figure>
+        <figure class="quote-card" role="listitem">
+          <blockquote>你们都是骑士啊</blockquote>
+          <figcaption><span class="quote-name">松坂牌砂糖</span><span class="quote-region">· 甘肃</span></figcaption>
+        </figure>
+      </div>
+      <div class="marquee-group" aria-hidden="true">
+        <figure class="quote-card" role="listitem">
+          <blockquote>有一说一，作者做出这个驱动器是真的让我眼前一亮，非常欣赏，感觉和PCL作者一样拥有奉献精神，这个东西做起来是非常耗费时间精力的，不知道该怎么说，就像这个动漫一样，向作者表达崇高的敬意。</blockquote>
+          <figcaption><span class="quote-name">bili_61315391118</span><span class="quote-region">· 湖北</span></figcaption>
+        </figure>
+        <figure class="quote-card" role="listitem">
+          <blockquote>我们蒋辉也有自己的pcl了</blockquote>
+          <figcaption><span class="quote-name">南禄贞</span><span class="quote-region">· 湖南</span></figcaption>
+        </figure>
+        <figure class="quote-card" role="listitem">
+          <blockquote>致敬伟大的工具和mod作者</blockquote>
+          <figcaption><span class="quote-name">不正经的狄胖胖</span><span class="quote-region">· 浙江</span></figcaption>
+        </figure>
+        <figure class="quote-card" role="listitem">
+          <blockquote>我们pz玩家终于吃上细糠了</blockquote>
+          <figcaption><span class="quote-name">ElvishBird</span><span class="quote-region">· 吉林</span></figcaption>
+        </figure>
+        <figure class="quote-card" role="listitem">
+          <blockquote>这个确实好用，之前太麻烦了</blockquote>
+          <figcaption><span class="quote-name">Elc_elc</span><span class="quote-region">· 重庆</span></figcaption>
+        </figure>
+        <figure class="quote-card" role="listitem">
+          <blockquote>伟大，无需多言</blockquote>
+          <figcaption><span class="quote-name">梦醒时分微醺</span><span class="quote-region">· 安徽</span></figcaption>
+        </figure>
+        <figure class="quote-card" role="listitem">
+          <blockquote>无私奉献改善别人生活的人，你值得我的硬币</blockquote>
+          <figcaption><span class="quote-name">派大星就叫派大星</span><span class="quote-region">· 上海</span></figcaption>
+        </figure>
+        <figure class="quote-card" role="listitem">
+          <blockquote>有点伟大了</blockquote>
+          <figcaption><span class="quote-name">C克力</span><span class="quote-region">· 广东</span></figcaption>
+        </figure>
+        <figure class="quote-card" role="listitem">
+          <blockquote>这有点用的，我最近一直有这个问题，一直卡在那个界面，等个七八分钟，说要反复进两三次才能打开游戏，现在弄这个还是可以等个一两分钟就可以进入了</blockquote>
+          <figcaption><span class="quote-name">鹿角港_躲卟濄の记意</span><span class="quote-region">· 广东</span></figcaption>
+        </figure>
+        <figure class="quote-card" role="listitem">
+          <blockquote>这是好事啊，官方的启动程序有bug，会导致zgc开不了。</blockquote>
+          <figcaption><span class="quote-name">明月今锋</span><span class="quote-region">· 福建</span></figcaption>
+        </figure>
+        <figure class="quote-card" role="listitem">
+          <blockquote>启动器背景图好好看</blockquote>
+          <figcaption><span class="quote-name">小德每天睡大觉</span><span class="quote-region">· 浙江</span></figcaption>
+        </figure>
+        <figure class="quote-card" role="listitem">
+          <blockquote>你们都是骑士啊</blockquote>
+          <figcaption><span class="quote-name">松坂牌砂糖</span><span class="quote-region">· 甘肃</span></figcaption>
+        </figure>
+      </div>
+    </div>
+    <div class="marquee">
+      <div class="marquee-group">
+        <figure class="quote-card" role="listitem">
+          <blockquote>有Linux版吗？</blockquote>
+          <figcaption><span class="quote-name">墨文小鸽</span><span class="quote-region">· 北京</span></figcaption>
+        </figure>
+        <figure class="quote-card" role="listitem">
+          <blockquote>启动器能不能自定义字体大小或功能界面放大些，配置模组时一个个细看看的好难受</blockquote>
+          <figcaption><span class="quote-name">和食主义者</span><span class="quote-region">· 广东</span></figcaption>
+        </figure>
+        <figure class="quote-card" role="listitem">
+          <blockquote>能优化启动速度吗，看着好像只是加了加载界面。竟然是一个一个读，单线程运行无语了</blockquote>
+          <figcaption><span class="quote-name">决定吃小菜</span><span class="quote-region">· 上海</span></figcaption>
+        </figure>
+      </div>
+      <div class="marquee-group" aria-hidden="true">
+        <figure class="quote-card" role="listitem">
+          <blockquote>有Linux版吗？</blockquote>
+          <figcaption><span class="quote-name">墨文小鸽</span><span class="quote-region">· 北京</span></figcaption>
+        </figure>
+        <figure class="quote-card" role="listitem">
+          <blockquote>启动器能不能自定义字体大小或功能界面放大些，配置模组时一个个细看看的好难受</blockquote>
+          <figcaption><span class="quote-name">和食主义者</span><span class="quote-region">· 广东</span></figcaption>
+        </figure>
+        <figure class="quote-card" role="listitem">
+          <blockquote>能优化启动速度吗，看着好像只是加了加载界面。竟然是一个一个读，单线程运行无语了</blockquote>
+          <figcaption><span class="quote-name">决定吃小菜</span><span class="quote-region">· 上海</span></figcaption>
+        </figure>
+      </div>
+    </div>
+  </div>
+  <p class="quote-source wrap">评论整理自 B 站相关视频评论区,仅作社区口碑展示。</p>
+</section>
+
+<!-- ================= Features ================= -->
+<section id="features">
+  <div class="wrap">
+    <h2 class="section-title reveal">功能一览</h2>
+    <p class="section-sub reveal">不只是启动器,更是 Project Zomboid 的全套桌面工具箱。</p>
+
+    <div class="features">
+      <div class="feature reveal">
+        <div class="icon"><i class="fa-solid fa-rocket"></i></div>
+        <h3>一键启动</h3>
+        <p>自动探测 Steam 环境与游戏路径,内存上限、启动参数、启动背景都在一页调好,启动时长自动记录并与上次对比。</p>
+      </div>
+      <div class="feature reveal">
+        <div class="icon"><i class="fa-solid fa-puzzle-piece"></i></div>
+        <h3>模组管理</h3>
+        <p>Lua 与 JAR 模组统一启停、依赖前置、冲突分析,还能把模组组合保存为预设,一键切换整合包;支持按注入项反查模组。</p>
+      </div>
+      <div class="feature reveal">
+        <div class="icon"><i class="fa-solid fa-cloud-arrow-down"></i></div>
+        <h3>资源下载</h3>
+        <p>直接浏览 Steam 创意工坊,光影资源从 Modrinth / CurseForge 检索下载并自动镜像回退,进度收进全局任务中心。</p>
+      </div>
+      <div class="feature reveal">
+        <div class="icon"><i class="fa-solid fa-language"></i></div>
+        <h3>新闻翻译</h3>
+        <p>开发者动态与创意工坊说明自动翻译成中文,更新公告、模组介绍第一时间看懂。</p>
+      </div>
+      <div class="feature reveal">
+        <div class="icon"><i class="fa-solid fa-image"></i></div>
+        <h3>截图与光影</h3>
+        <p>Viewpoint 3D 截图集中预览、一键复制到剪贴板;光影包拖拽导入、随手管理。</p>
+      </div>
+      <div class="feature reveal">
+        <div class="icon"><i class="fa-solid fa-gamepad"></i></div>
+        <h3>游戏内覆盖层</h3>
+        <p>注入 DLL + Hook OpenGL,在游戏加载时叠加进度界面,等待不再是黑屏干瞪眼;游戏崩溃时给出停止原因与可疑模组。</p>
+      </div>
+      <div class="feature reveal">
+        <div class="icon"><i class="fa-solid fa-tower-broadcast"></i></div>
+        <h3>Steam 网络加速</h3>
+        <p>大陆网络直连创意工坊被墙?直连失败自动经中转切换,列表、详情、新闻、预览图全覆盖;Clash / V2Ray 用户还能接入本地代理。</p>
+      </div>
+      <div class="feature reveal">
+        <div class="icon"><i class="fa-solid fa-paper-plane"></i></div>
+        <h3>问题反馈</h3>
+        <p>一键上传最近一次启动的运行日志并描述问题,生成反馈编号,无需手动翻目录找文件、贴附件。</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ================= Screenshots ================= -->
+<section id="screenshots" style="background: var(--bg-soft); border-top: 1px solid var(--border); border-bottom: 1px solid var(--border);">
+  <div class="wrap">
+    <h2 class="section-title reveal">界面一览</h2>
+    <p class="section-sub reveal">亚克力质感的深色界面,背景、模糊度、字体对比度都可以随喜好调整。</p>
+
+    <div class="shots">
+      <figure class="shot reveal">
+        <img src="shots/02-menus.jpg" alt="启动设置菜单" loading="lazy" />
+        <figcaption><b>启动设置</b>调整内存、切换内置 / 自定义背景,还能直达创意工坊订阅。</figcaption>
+      </figure>
+      <figure class="shot reveal">
+        <img src="shots/03-settings.jpg" alt="设置面板" loading="lazy" />
+        <figcaption><b>该调的都能调</b>Steam 网络加速、翻译语言、字体对比度、模糊强度等,细节尽在设置面板。</figcaption>
+      </figure>
+    </div>
+  </div>
+</section>
+
+<!-- ================= Docs ================= -->
+<section id="docs">
+  <div class="wrap">
+    <h2 class="section-title reveal">文档中心</h2>
+    <p class="section-sub reveal">从安装到进阶用法,文档覆盖每个功能的细节与常见问题的排查。</p>
+
+    <div class="doc-cards">
+      <a class="doc-card reveal" href="docs.html#quick-start">
+        <h3><i class="fa-solid fa-box-open"></i>快速上手</h3>
+        <p>环境要求、安装步骤与首次启动,三分钟跑起来。</p>
+        <div class="go">阅读 <i class="fa-solid fa-arrow-right"></i></div>
+      </a>
+      <a class="doc-card reveal" href="docs.html#launch">
+        <h3><i class="fa-solid fa-rocket"></i>启动游戏</h3>
+        <p>内存上限、启动参数、账户面板与启动背景的设置说明。</p>
+        <div class="go">阅读 <i class="fa-solid fa-arrow-right"></i></div>
+      </a>
+      <a class="doc-card reveal" href="docs.html#support-mods">
+        <h3><i class="fa-solid fa-puzzle-piece"></i>支持库与模组</h3>
+        <p>ZombieBuddy、PZ Optimization、Viewpoint 3D 与 Lua / JAR 模组管理。</p>
+        <div class="go">阅读 <i class="fa-solid fa-arrow-right"></i></div>
+      </a>
+      <a class="doc-card reveal" href="docs.html#resources">
+        <h3><i class="fa-solid fa-cloud-arrow-down"></i>资源中心</h3>
+        <p>创意工坊浏览订阅、光影下载、开发者新闻与任务中心。</p>
+        <div class="go">阅读 <i class="fa-solid fa-arrow-right"></i></div>
+      </a>
+      <a class="doc-card reveal" href="docs.html#settings">
+        <h3><i class="fa-solid fa-sliders"></i>设置详解</h3>
+        <p>通用、翻译器、控制台、下载器、模组加载器与启动设置逐项说明。</p>
+        <div class="go">阅读 <i class="fa-solid fa-arrow-right"></i></div>
+      </a>
+      <a class="doc-card reveal" href="docs.html#faq">
+        <h3><i class="fa-solid fa-circle-question"></i>常见问题</h3>
+        <p>检测不到游戏、模组不生效、覆盖层未出现等问题的排查方法。</p>
+        <div class="go">阅读 <i class="fa-solid fa-arrow-right"></i></div>
+      </a>
+    </div>
+  </div>
+</section>
+
+<!-- ================= Footer ================= -->
+<footer>
+  <div class="wrap">
+    <div class="links">
+      <a href="docs.html">文档</a>
+      <a href="/recommend/">UP 推荐</a>
+      <a href="https://github.com/sanyectop/PZL2" target="_blank" rel="noopener">GitHub 仓库</a>
+      <a href="https://github.com/sanyectop/PZL2/releases" target="_blank" rel="noopener">GitHub Releases</a>
+      <a href="https://github.com/sanyectop/PZL2/issues" target="_blank" rel="noopener">问题反馈</a>
+      <a href="https://pan.quark.cn/s/24a1e1effc2d" target="_blank" rel="noopener">夸克网盘</a>
+      <a href="https://www.alipan.com/s/P48dHzfVspx" target="_blank" rel="noopener">阿里云盘</a>
+      <a href="https://pan.huang1111.cn/s/E67XDib" target="_blank" rel="noopener">huang1111 网盘</a>
+      <a href="https://ifdian.net/a/sanyee" target="_blank" rel="noopener">爱发电 · 支持作者</a>
+      <a href="policy.html">隐私协议</a>
+    </div>
+    <p>PZL2 © 2026 叁葉 · 本工具为社区作品,与 Project Zomboid 及 The Indie Stone 无官方关联。</p>
+  </div>
+</footer>
+
+<script>
+  // 主题切换(默认亮色)
+  const themeBtn = document.getElementById("themeBtn");
+  const themeIcon = themeBtn.querySelector("i");
+  function applyTheme(t) {
+    document.documentElement.dataset.theme = t;
+    localStorage.setItem("pzm-theme", t);
+    themeIcon.className = t === "dark" ? "fa-solid fa-sun" : "fa-solid fa-moon";
+  }
+  applyTheme(document.documentElement.dataset.theme);
+  themeBtn.addEventListener("click", () => {
+    applyTheme(document.documentElement.dataset.theme === "dark" ? "light" : "dark");
+  });
+
+  // 滚动渐入 + 卡片错峰
+  document.querySelectorAll(".features .reveal, .doc-cards .reveal").forEach((el, i) => {
+    el.style.transitionDelay = (i % 3) * 0.08 + "s";
+  });
+  const io = new IntersectionObserver((entries) => {
+    entries.forEach((e) => {
+      if (e.isIntersecting) {
+        e.target.classList.add("in");
+        io.unobserve(e.target);
+      }
+    });
+  }, { threshold: 0.12 });
+  document.querySelectorAll(".reveal").forEach((el) => io.observe(el));
+</script>
+
+
+<script>
+  // 页眉「Steam 资源加速站」状态：请求中转服务的 /healthz（已开 CORS），
+  // 在线绿点呼吸、异常橙点、连不上红点；每 60 秒复查一次，页面隐藏时跳过。
+  (function () {
+    var link = document.getElementById("relayStatus");
+    if (!link) return;
+    var dot = link.querySelector(".nav-status-dot");
+    var HEALTH = "https://pzmlan.sanyec.top/healthz";
+
+    function setState(state, text) {
+      dot.dataset.state = state;
+      link.title = "Steam 资源加速站 · " + text;
+      link.setAttribute("aria-label", "Steam 资源加速站，" + text + "，点击打开");
+    }
+
+    function check() {
+      if (document.hidden) return;
+      var controller = new AbortController();
+      var timer = setTimeout(function () { controller.abort(); }, 6000);
+      fetch(HEALTH, { cache: "no-store", signal: controller.signal })
+        .then(function (response) {
+          return response.json().then(function (data) {
+            if (response.ok && data && data.ok === true) setState("online", "在线");
+            else setState("degraded", "响应异常");
+          });
+        })
+        .catch(function () { setState("offline", "无法连接"); })
+        .then(function () { clearTimeout(timer); });
+    }
+
+    check();
+    setInterval(check, 60000);
+    document.addEventListener("visibilitychange", function () {
+      if (!document.hidden) check();
+    });
+  })();
+</script>
+
+<script>
+  // 下载按钮直接读 GitHub Releases API 的最新资产直链，发版后页面无需再改。
+  (function () {
+    var API = "https://api.github.com/repos/sanyectop/PZL2/releases/latest";
+    var installer = document.getElementById("dlInstaller");
+    var portable = document.getElementById("dlPortable");
+    var note = document.querySelector(".dl-note");
+
+    function setInstaller(url) {
+      if (installer && url) installer.href = url;
+    }
+
+    function setPortable(url) {
+      if (portable && url) portable.href = url;
+    }
+
+    fetch(API, { cache: "no-store", headers: { Accept: "application/vnd.github+json" } })
+      .then(function (response) {
+        if (!response.ok) throw new Error("HTTP " + response.status);
+        return response.json();
+      })
+      .then(function (release) {
+        var installerAsset = null;
+        var portableAsset = null;
+        (release.assets || []).forEach(function (asset) {
+          if (/_x64-setup\.exe$/i.test(asset.name)) installerAsset = asset;
+          if (/_x64_portable\.zip$/i.test(asset.name)) portableAsset = asset;
+        });
+        if (installerAsset) setInstaller(installerAsset.browser_download_url);
+        if (portableAsset) setPortable(portableAsset.browser_download_url);
+        var version = String(release.tag_name || "").replace(/^v/i, "");
+        if (note && version) {
+          note.textContent =
+            "Windows 安装包 / 便携版直链、阿里云盘、夸克与 huang1111 网盘均可下载。当前版本:v" + version;
+        }
+      })
+      .catch(function () {
+        // 接口不可用时保留页面里写死的当前版本直链。
+      });
+  })();
+</script>
+</body>
+</html>

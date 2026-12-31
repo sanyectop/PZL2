@@ -1,5 +1,5 @@
 import { Avatar, Badge, Box, Button, Checkbox, HStack, Image, Input, Menu, Portal, Stack, Switch, Text, Textarea, VStack } from "@chakra-ui/react";
-import { faAnglesDown, faAnglesUp, faCircleInfo, faClockRotateLeft, faCode, faCubes, faFileLines, faFlask, faGamepad, faGear, faHouse, faImages, faPlus, faPuzzlePiece, faRocket, faScrewdriverWrench, faSliders, faSun, faToolbox, faTrash } from "@fortawesome/free-solid-svg-icons";
+import { faAnglesDown, faAnglesUp, faCircleInfo, faClockRotateLeft, faCode, faCubes, faFlask, faGamepad, faGear, faHouse, faImages, faPlus, faPuzzlePiece, faRocket, faScrewdriverWrench, faSliders, faSun, faToolbox, faTrash } from "@fortawesome/free-solid-svg-icons";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
@@ -58,9 +58,21 @@ import {
   toggleJarModExpansion,
   type JarModConflictRisk,
 } from "./jarModUi";
+import {
+  formatModSecurityBytes,
+  modSecurityChangeLabel,
+  modSecurityLogFileName,
+  modSecuritySeverityLabel,
+  modSecurityScanStatusLabel,
+  modSecuritySourceLabel,
+  modSecurityVerdictLabel,
+  sortModSecurityItems,
+  summarizeModSecurity,
+} from "./modSecurity";
 import { type ModWorkshopLink } from "./modWorkshop";
 import {
   ActivePage,
+  AnnouncementFeed,
   AppSettings,
   BackgroundEntry,
   BuiltinBackground,
@@ -87,6 +99,9 @@ import {
   ModManagementPage,
   ModPreset,
   ModPresetApplyResult,
+  ModSecurityItem,
+  ModSecurityReport,
+  ModSecurityScanUpdate,
   NotificationEntry,
   OverlaySessionUpdate,
   OverlayZbProgress,
@@ -210,8 +225,25 @@ import { BackgroundMenu } from "./components/backgrounds";
 import { LaunchAccountPanel } from "./components/accountProfile";
 import { ConfirmDialog, type ConfirmRequest } from "./components/confirm";
 import { Pagination } from "./components/pagination";
+import { LaunchProgressView } from "./components/launchProgress";
 import { LaunchMusicControls, LaunchMusicProvider } from "./components/launchMusic";
-import { launchTimeoutMessage, shouldBreakLaunchWait } from "./gameProcess";
+import {
+  LAUNCH_PREPARE_TIMEOUT_MS,
+  launchExitedMessage,
+  launchTimeoutMessage,
+  launchProgressFromSession,
+  launchStageFor,
+  launchWaitStartForStage,
+  mergeLaunchProgress,
+  shouldBreakLaunchWait,
+  isExitFromLaunch,
+  rejectWarningDialog,
+  type LaunchedGameExit,
+  type LaunchProgressEvent,
+  type LaunchProgressState,
+  type LaunchTimeoutDiagnosis,
+  type RejectWarning,
+} from "./gameProcess";
 import {
   classifyGameOptionValue,
   filterGameOptions,
@@ -240,6 +272,12 @@ import { ModPackNameDialog, ModVersionDialog, ModVersionTimeline, PzOptRestoreWa
 import { NotificationConsole, TaskArrivalFlight, TaskCenterPanel, ToastViewport } from "./components/tasks";
 import { ResourceDownloadBrowser, WorkshopDropdown, WorkshopTagPicker, WorkshopTagSelectionSummary } from "./components/workshop";
 import { UpRecommendPage } from "./components/recommend";
+import { AnnouncementBar } from "./components/announcement";
+import {
+  ANNOUNCEMENT_APPEAR_DELAY_MS,
+  ANNOUNCEMENT_CLOSE_MS,
+  visibleAnnouncements,
+} from "./announcementUi";
 import { WindowTitlebar, useDialogAutoHeight } from "./components/shell";
 
 /** 当前构建的内测信息：版本号写成 `x.y.z-devbuild.<构建号>` 时才有（见 pytools/version_manager.py）。 */
@@ -310,12 +348,19 @@ function App() {
   const [uninstallingPzOptimization, setUninstallingPzOptimization] = useState(false);
   const [configuringViewpoint, setConfiguringViewpoint] = useState(false);
   const [launchingGame, setLaunchingGame] = useState(false);
+  /** 启动卡片上的阶段式进度：点下「启动游戏」起，到游戏窗口出现（卡片滑出）为止。 */
+  const [launchProgress, setLaunchProgress] = useState<LaunchProgressState | null>(null);
+  /** 本次启动是否仍在进行：进行中才采纳进度事件，失败 / 超时之后迟到的事件一律忽略。 */
+  const launchActiveRef = useRef(false);
   /** 点击启动后按钮禁用 3s */
   const [launchCooldown, setLaunchCooldown] = useState(false);
   /** 是否正在轮询游戏进程/窗口 */
   const [watchingGame, setWatchingGame] = useState(false);
-  /** 点下「启动游戏」的时刻：15 秒熔断从这一刻算，命令卡住也能报超时。 */
+  /** 发出启动命令的时刻：用来判断退出记录是不是本轮启动的（上一次运行的残留不算）。 */
   const launchClickedAtRef = useRef<number | null>(null);
+  /** 真正拉起游戏（后端 spawn 阶段）的时刻：15 秒等待熔断从这一刻起算，
+   *  写启动配置 / 清理内存 / 映射工坊这些前置步骤不计入，避免游戏还没启动就报超时。 */
+  const launchWaitStartedAtRef = useRef<number | null>(null);
   /** 本次启动是否已经熔断过：用于忽略晚到的成功回包，避免重复提示。 */
   const launchBreakerFiredRef = useRef(false);
   /** 本次启动的来源：true = 从游戏文件直接启动（熔断提示不再往 Steam 上引）。 */
@@ -384,6 +429,9 @@ function App() {
     DEFAULT_OVERLAY_BACKGROUND_COLOR,
   );
   const overlayBackgroundSaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // 「通用 › 新启动界面（实验性）」：后台 WebView2 HTML 页经 DWM 缩略图合成到游戏窗口。
+  const [newLaunchScreen, setNewLaunchScreen] = useState(false);
+  const [newLaunchScreenSaving, setNewLaunchScreenSaving] = useState(false);
   // 记住的窗口尺寸（仅用于设置页展示；启动时的实际恢复由后端 setup 完成）。
   const [savedWindowSize, setSavedWindowSize] = useState<[number, number] | null>(null);
   const windowSizeSaveTimerRef = useRef<number | null>(null);
@@ -511,7 +559,6 @@ function App() {
   const [launchArguments, setLaunchArguments] = useState<string[]>(defaultLaunchArguments);
   // 启动参数落盘的防抖计时器；上一份值用于保存失败时回滚。
   const launchArgumentsSaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const [launchSettingsOpen, setLaunchSettingsOpen] = useState(false);
   const [launchDetailsOpen, setLaunchDetailsOpen] = useState(false);
   const launchCommandRef = useRef<HTMLDivElement | null>(null);
   const [resourceCenterPage, setResourceCenterPage] = useState<ResourceCenterPage>("workshop");
@@ -554,6 +601,8 @@ function App() {
 
   const [versionStoreDraft, setVersionStoreDraft] = useState("");
   const [versionStoreSaving, setVersionStoreSaving] = useState(false);
+  // 备份目录的写盘请求串行执行：输入框失焦与选完文件夹可能前后脚触发。
+  const versionStoreSaveChainRef = useRef<Promise<void>>(Promise.resolve());
   const [versionParallel, setVersionParallel] = useState(true);
   const [versionParallelSaving, setVersionParallelSaving] = useState(false);
   const [versionIncludeMods, setVersionIncludeMods] = useState(true);
@@ -605,7 +654,7 @@ function App() {
   // 版本操作在任务中心里的任务 id（事件回调是挂载时注册的，用 ref 关联）。
   const versionTaskIdRef = useRef<string | null>(null);
   const modVersionTaskIdRef = useRef<string | null>(null);
-  // 「设置 › 日志」：启动器日志尾部。
+  // 「设置 › 百宝箱 › 启动器日志」：启动器日志尾部。
   const [launcherLogTail, setLauncherLogTail] = useState<LauncherLogTail | null>(null);
   const [launcherLogLoading, setLauncherLogLoading] = useState(false);
   const [launcherLogError, setLauncherLogError] = useState<string | null>(null);
@@ -614,6 +663,12 @@ function App() {
   const [launcherUpdate, setLauncherUpdate] = useState<LauncherUpdateStatus | null>(null);
   const [updateChecking, setUpdateChecking] = useState(false);
   const [updateCheckError, setUpdateCheckError] = useState<string | null>(null);
+  /** 标题栏下方的启动器公告（源 pzmapi.sanyec.top/api/announce.json）。 */
+  const [announcementFeed, setAnnouncementFeed] = useState<AnnouncementFeed | null>(null);
+  /** 公告先静默拉取，进入界面 3 秒后才弹出公告栏。 */
+  const [announcementReady, setAnnouncementReady] = useState(false);
+  const [announcementClosing, setAnnouncementClosing] = useState(false);
+  const [announcementDismissed, setAnnouncementDismissed] = useState(false);
   // 「设置 › 关于 › 反馈信息」：弹窗状态与上传结果。
   const [feedbackOpen, setFeedbackOpen] = useState(false);
   const [feedbackClosing, setFeedbackClosing] = useState(false);
@@ -714,8 +769,12 @@ function App() {
   const [jarScanFrame, setJarScanFrame] = useState(0);
   const [jarScanProgress, setJarScanProgress] = useState({ scanned: 0, total: 0 });
   const jarScanIdRef = useRef<number | null>(null);
-  // 启动后是否已经为 JAR 页面发起过首次扫描：再次进入页面不再自动扫描，改由「刷新 JAR 列表」手动触发。
+  // 只在进入 JAR 页面时自动扫描一次：再次进入页面不自动扫描，由「刷新 JAR 列表」手动触发。
   const jarModsScanStartedRef = useRef(false);
+  const [modSecurityReport, setModSecurityReport] = useState<ModSecurityReport | null>(null);
+  const [modSecurityLoading, setModSecurityLoading] = useState(false);
+  const [modSecurityProgress, setModSecurityProgress] = useState({ scanned: 0, total: 0 });
+  const modSecurityScanIdRef = useRef<number | null>(null);
   const workshopBackgroundScanIdRef = useRef<number | null>(null);
   const [loadingMedia, setLoadingMedia] = useState(false);
   // 隐私协议同意流程：首次启动 / 升级后 / 更新源出现新版本时弹出；不同意则退出应用。
@@ -1124,6 +1183,27 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
     }
   }
 
+  /** 「通用 › 新启动界面（实验性）」：只落盘，下次覆盖层会话开始时生效。 */
+  async function updateNewLaunchScreen(enabled: boolean) {
+    const previous = newLaunchScreen;
+    setNewLaunchScreen(enabled);
+    setNewLaunchScreenSaving(true);
+    try {
+      await invoke("save_new_launch_screen", { enabled });
+      showToast(
+        enabled
+          ? "已开启新启动界面（实验性），下次启动游戏时生效。"
+          : "已关闭新启动界面。",
+        "success",
+      );
+    } catch (error: unknown) {
+      setNewLaunchScreen(previous);
+      showToast(error instanceof Error ? error.message : String(error), "error");
+    } finally {
+      setNewLaunchScreenSaving(false);
+    }
+  }
+
   async function updateSteamAccountHidden(hidden: boolean) {
     const previous = steamAccountHidden;
     setSteamAccountHidden(hidden);
@@ -1487,7 +1567,7 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
   function switchSettingsPage(nextPage: SettingsPage) {
     setSettingsPage((current) => {
       if (current !== nextPage) {
-        const order: SettingsPage[] = ["about", "general", "gameOptions", "toolbox", "logs", "modLoader", "startup", "experimental", "developer"];
+        const order: SettingsPage[] = ["about", "general", "gameOptions", "toolbox", "modLoader", "startup", "experimental", "developer"];
         setSettingsTransitionDirection(
           order.indexOf(nextPage) >= order.indexOf(current) ? "forward" : "backward",
         );
@@ -1597,7 +1677,7 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
   }, []);
 
   useEffect(() => {
-    if (!launchSettingsOpen && !launchDetailsOpen) {
+    if (!launchDetailsOpen) {
       return;
     }
     const closeLaunchMenus = (event: MouseEvent) => {
@@ -1613,12 +1693,11 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
       if (target.closest(".pz-menu-positioner, .pz-workshop-tag-menu-content")) {
         return;
       }
-      setLaunchSettingsOpen(false);
       setLaunchDetailsOpen(false);
     };
     document.addEventListener("mousedown", closeLaunchMenus);
     return () => document.removeEventListener("mousedown", closeLaunchMenus);
-  }, [launchSettingsOpen, launchDetailsOpen]);
+  }, [launchDetailsOpen]);
 
   useEffect(() => {
     if (!taskPanelOpen) {
@@ -1752,6 +1831,44 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
     } catch (error: unknown) {
       showToast(error instanceof Error ? error.message : String(error), "error");
       setJarModsLoading(false);
+    }
+  }
+
+  /** 读取上一次模组安全扫描落盘的报告（进入页面时展示，不自动重扫）。 */
+  async function loadModSecurityReport() {
+    try {
+      const report = await invoke<ModSecurityReport | null>("get_mod_security_report");
+      if (report) {
+        setModSecurityReport(report);
+      }
+    } catch (error: unknown) {
+      showToast(error instanceof Error ? error.message : String(error), "error");
+    }
+  }
+
+  /** 启动后台静态安全扫描：结果通过 `mod-security-scan-update` 事件逐条回传。 */
+  async function startModSecurityScan() {
+    if (modSecurityLoading) {
+      return;
+    }
+    setModSecurityLoading(true);
+    setModSecurityProgress({ scanned: 0, total: 0 });
+    modSecurityScanIdRef.current = null;
+    try {
+      const scanId = await invoke<number>("start_mod_security_scan");
+      modSecurityScanIdRef.current = scanId;
+    } catch (error: unknown) {
+      setModSecurityLoading(false);
+      showToast(error instanceof Error ? error.message : String(error), "error");
+    }
+  }
+
+  /** 在资源管理器里打开扫描日志文件夹（每次扫描的存档都在这里）。 */
+  async function openModSecurityLogFolder() {
+    try {
+      await invoke<string>("open_mod_security_log_folder");
+    } catch (error: unknown) {
+      showToast(error instanceof Error ? error.message : String(error), "error");
     }
   }
 
@@ -3192,6 +3309,47 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
     };
   }, []);
 
+  // 读取启动器公告：失败静默忽略（读不到就不显示公告栏，不打扰启动）。
+  useEffect(() => {
+    if (!isTauriRuntime()) {
+      return;
+    }
+    let active = true;
+    invoke<AnnouncementFeed>("fetch_launcher_announcements")
+      .then((feed) => {
+        if (active) {
+          setAnnouncementFeed(feed);
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // 公告栏延迟弹出：进入界面（隐私协议未关闭时不计时）满 3 秒才显示。
+  useEffect(() => {
+    if (announcementReady || showPrivacyConsent) {
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      setAnnouncementReady(true);
+    }, ANNOUNCEMENT_APPEAR_DELAY_MS);
+    return () => window.clearTimeout(timer);
+  }, [announcementReady, showPrivacyConsent]);
+
+  // 关闭公告：先播退场动画，结束后再从界面卸载。
+  useEffect(() => {
+    if (!announcementClosing) {
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      setAnnouncementDismissed(true);
+      setAnnouncementClosing(false);
+    }, ANNOUNCEMENT_CLOSE_MS);
+    return () => window.clearTimeout(timer);
+  }, [announcementClosing]);
+
   // 启动几秒后静默检查一次启动器更新：网络失败静默忽略；
   // 有新版本弹 toast 引导去 设置 › 关于，手动检查/下载也在那里。
   useEffect(() => {
@@ -3343,6 +3501,7 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
           setOverlayBackgroundColor(
             settingsResult.value.overlayBackgroundColor ?? DEFAULT_OVERLAY_BACKGROUND_COLOR,
           );
+          setNewLaunchScreen(Boolean(settingsResult.value.newLaunchScreen));
           if (
             settingsResult.value.windowWidth != null &&
             settingsResult.value.windowHeight != null
@@ -3694,6 +3853,66 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
   useEffect(() => {
     let active = true;
     let unlisten: (() => void) | undefined;
+    void getCurrentWebview()
+      .listen<ModSecurityScanUpdate>("mod-security-scan-update", (event) => {
+        if (!active) {
+          return;
+        }
+        const update = event.payload;
+        if (modSecurityScanIdRef.current !== null && update.scanId !== modSecurityScanIdRef.current) {
+          return;
+        }
+        if (modSecurityScanIdRef.current === null) {
+          modSecurityScanIdRef.current = update.scanId;
+        }
+        setModSecurityProgress({ scanned: update.scanned, total: update.total });
+        if (update.status === "started") {
+          setModSecurityLoading(true);
+          setModSecurityReport({
+            version: 1,
+            scannedAt: Math.floor(Date.now() / 1000),
+            durationMs: 0,
+            items: [],
+          });
+          return;
+        }
+        if (update.status === "item") {
+          const item = update.item;
+          if (item) {
+            setModSecurityReport((current) => ({
+              version: current?.version ?? 1,
+              scannedAt: current?.scannedAt ?? Math.floor(Date.now() / 1000),
+              durationMs: current?.durationMs ?? 0,
+              items: [...(current?.items ?? []).filter((existing) => existing.key !== item.key), item],
+            }));
+          }
+          return;
+        }
+        setModSecurityLoading(false);
+        if (update.status === "completed") {
+          // 以磁盘报告为准补齐耗时与排序；读取失败时保留事件拼出来的结果。
+          void loadModSecurityReport();
+          return;
+        }
+        showToast(update.error ?? "模组安全扫描失败", "error");
+      })
+      .then((cleanup) => {
+        if (active) {
+          unlisten = cleanup;
+        } else {
+          cleanup();
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+      unlisten?.();
+    };
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    let unlisten: (() => void) | undefined;
     let unlistenClose: (() => void) | undefined;
     void unlistenClose;
 
@@ -3777,9 +3996,22 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
     if (!(window as Window & { __TAURI_INTERNALS__?: unknown }).__TAURI_INTERNALS__) return;
     let unlistenSession: (() => void) | undefined;
     let unlistenProgress: (() => void) | undefined;
+    let unlistenLaunch: (() => void) | undefined;
     void listen<OverlaySessionUpdate>("overlay-session", (event) => {
       setOverlaySession(event.payload);
       const update = event.payload;
+      // 启动卡片的阶段式进度：会话等进程 / 等窗口 / 注入时自带的文案直接当说明用。
+      // 会话报错（等进程超时、窗口出现前就退出等）= 这次启动到此为止，卡片恢复成「启动游戏」。
+      if (launchActiveRef.current) {
+        const next = launchProgressFromSession(update.phase, update.message);
+        if (next) {
+          setLaunchProgress((current) => (current ? mergeLaunchProgress(current, next) : next));
+        }
+        if (update.phase === "error") {
+          launchActiveRef.current = false;
+          setLaunchProgress(null);
+        }
+      }
       // 后端会话检测到窗口（准备注入/已注入）是「窗口已出现」的权威信号：
       // 它直接驱动 DLL 注入，比前端 0.3s 轮询可靠 —— 轮询漏检时计时也不能丢
       // （11-06 用户反馈：游戏进程出来了但计时没弹）。计时从这里起算。
@@ -3792,6 +4024,8 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
         setStartupResult(null);
         setStartupStartedAt(Date.now());
         setStartupClock(Date.now());
+        // 窗口已出现，启动进度到此为止：卡片随后滑出，之后的会话事件不再改卡片文字。
+        launchActiveRef.current = false;
       }
       if (update.phase === "error") {
         // 会话失败（如注入失败、游戏进程在窗口出现前退出）：报错用模态框，
@@ -3811,9 +4045,26 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
     void listen<OverlayZbProgress>("overlay-zb-progress", (event) => {
       setOverlayZbProgress(event.payload);
     }).then((cleanup) => { unlistenProgress = cleanup; }).catch(() => undefined);
+    // 启动命令每做一步发一次：写入 Steam 启动项 / 改写启动配置 / 清理内存 / 拉起游戏……
+    void listen<LaunchProgressEvent>("launch-progress", (event) => {
+      // 只在启动进行中采纳：失败 / 超时之后迟到的事件不能把卡片重新点着。
+      if (!launchActiveRef.current || !event.payload) return;
+      // 后端走到「spawn」= 开始拉起游戏：15 秒等待计时从这一刻起算（清理内存等步骤不算）。
+      launchWaitStartedAtRef.current = launchWaitStartForStage(
+        event.payload.stage,
+        launchWaitStartedAtRef.current,
+        Date.now(),
+      );
+      const next = {
+        stage: launchStageFor(event.payload.stage),
+        detail: event.payload.message,
+      };
+      setLaunchProgress((current) => (current ? mergeLaunchProgress(current, next) : next));
+    }).then((cleanup) => { unlistenLaunch = cleanup; }).catch(() => undefined);
     return () => {
       unlistenSession?.();
       unlistenProgress?.();
+      unlistenLaunch?.();
     };
   }, []);
   // 启动时长：挂载时读上次记录；之后每次"检测到主菜单标记"后端会推一条新的。
@@ -3873,11 +4124,11 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
     void refreshVersionStatus();
   }, [activePage, versionTab]);
 
-  // 「设置 › 日志」：进入页面时读取一次启动器日志尾部。
+  // 「设置 › 百宝箱 › 启动器日志」：进入页面时读取一次启动器日志尾部。
   useEffect(() => {
-    if (settingsPage !== "logs") return;
+    if (activePage !== "settings" || settingsPage !== "toolbox") return;
     void refreshLauncherLog();
-  }, [settingsPage]);
+  }, [activePage, settingsPage]);
 
   // 「设置 › 游戏设置」：进入页面时读取 options.ini（游戏退出会整份重写，缓存没有意义）。
   useEffect(() => {
@@ -3931,6 +4182,12 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
   useEffect(() => {
     if (activePage !== "settings" || settingsPage !== "about") return;
     void loadFeedbackHistory();
+  }, [activePage, settingsPage]);
+
+  // 「设置 › 实验性功能 › 模组安全扫描」：进入页面时读取上一次落盘的报告（不自动重扫）。
+  useEffect(() => {
+    if (activePage !== "settings" || settingsPage !== "experimental") return;
+    void loadModSecurityReport();
   }, [activePage, settingsPage]);
 
   // 前端未捕获错误写进启动器日志，用户可以直接导日志排查。
@@ -4022,16 +4279,14 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
     }).then((cleanup) => {
       if (disposed) cleanup();
     }).catch(() => undefined);
-    // 有模组被游戏（版本/依赖检查）拒绝加载：覆盖层不拦截加载流程，
-    // 由启动器弹确认框列出清单，用户确认后继续。
-    void listen<string[]>("overlay-reject-warning", (event) => {
-      const ids = (event.payload ?? []).filter(Boolean);
-      if (!ids.length) return;
-      const shown = ids.slice(0, 12).join("、");
-      const suffix = ids.length > 12 ? ` 等 ${ids.length} 个` : "";
+    // 有模组没加载——游戏按版本/依赖检查拒绝的、Java 部分被 ZombieBuddy 拒绝的、本机没装的：
+    // 覆盖层不拦截加载流程，由启动器弹确认框分类列出，用户确认后继续。
+    void listen<RejectWarning>("overlay-reject-warning", (event) => {
+      const dialog = rejectWarningDialog(event.payload);
+      if (!dialog) return;
       void showConfirm({
-        title: "有模组被拒绝加载",
-        body: `以下 ${ids.length} 个模组被游戏拒绝加载（常见原因：模组的版本要求高于当前游戏版本，或依赖链上指向了这类模组）：\n${shown}${suffix}。\n\n完整列表见启动器日志（launcher.log）。游戏将继续启动；如需恢复这些模组，请把游戏和模组更新到同一版本。`,
+        title: dialog.title,
+        body: dialog.body,
         actions: [{ label: "进入游戏", value: "ok" }],
       });
     }).then((cleanup) => {
@@ -4551,8 +4806,8 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
     let sawRunning = false;
     // 熔断只触发一次：setWatchingGame(false) 生效前 interval 还可能再跑一拍。
     let breached = false;
-    // 起点优先用"点下启动"的时刻：命令卡住时 effect 可能晚于点击启动很多秒。
-    const watchStart = launchClickedAtRef.current ?? Date.now();
+    // 本轮启动的判定起点（发出启动命令的时刻）：只用来过滤上一次运行残留的退出记录。
+    const launchStart = launchClickedAtRef.current ?? Date.now();
     const poll = async () => {
       if (breached) return;
       try {
@@ -4561,6 +4816,7 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
           pid: number | null;
           processName: string | null;
           windowReady: boolean;
+          launchedExit: LaunchedGameExit | null;
         }>("check_game_process");
         if (!active) {
           return;
@@ -4568,6 +4824,18 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
         if (status.running) {
           sawRunning = true;
           setGamePid(status.pid ?? null);
+          // 启动进度：进程找到了，接下来等窗口。覆盖层会话稍后的「等待游戏窗口出现…」
+          // 是同一阶段，只会换说明文字，不会让进度条动。
+          if (launchActiveRef.current && !gameWindowReadyRef.current) {
+            setLaunchProgress((current) =>
+              current
+                ? mergeLaunchProgress(current, {
+                    stage: "window",
+                    detail: `已找到游戏进程（PID ${status.pid ?? "?"}），等待游戏窗口出现…`,
+                  })
+                : current,
+            );
+          }
         }
         // 窗口就绪的 false→true 跳变用 ref 判断：覆盖层会话事件可能已经把
         // gameWindowReady 置真（权威信号），这里重复起表会把计时起点往后推。
@@ -4579,6 +4847,36 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
           setStartupResult(null);
           setStartupStartedAt(Date.now());
           setStartupClock(Date.now());
+          // 启动进度到此为止：文字停在「窗口已出现」，卡片随之滑出；等卡片回来时再清。
+          if (launchActiveRef.current) {
+            launchActiveRef.current = false;
+            setLaunchProgress((current) =>
+              current
+                ? mergeLaunchProgress(current, {
+                    stage: "window",
+                    detail: "游戏窗口已出现，正在连接加载界面…",
+                  })
+                : current,
+            );
+          }
+          return;
+        }
+        // 「从游戏文件启动」的 JVM 是启动器自己拉起的：它一退出，后端就能带回退出码和
+        // stderr 尾部。窗口还没出现进程就没了 = 启动失败，直接报真实原因并结束等待，
+        // 不再干等到 15 秒熔断（2026-11-15 用户反馈：JVM 初始化即败时进程活不过一拍
+        // 轮询，日志里只剩一句笼统的超时）。Steam 拉起的游戏没有这条记录，仍走超时熔断。
+        if (isExitFromLaunch(status.launchedExit, launchStart) && !gameWindowReady) {
+          breached = true;
+          launchBreakerFiredRef.current = true;
+          setWatchingGame(false);
+          setGamePid(null);
+          setStartupStartedAt(null);
+          setLaunchingGame(false);
+          endLaunchProgress();
+          showToast(
+            launchExitedMessage(status.launchedExit),
+            status.launchedExit.exitCode === 0 ? "notice" : "error",
+          );
           return;
         }
         // 游戏出现过又退出：把按钮滑回原位。
@@ -4588,6 +4886,7 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
           setWatchingGame(false);
           setGamePid(null);
           setStartupStartedAt(null);
+          endLaunchProgress();
           return;
         }
         if (!status.running && gameWindowReady) {
@@ -4596,14 +4895,41 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
           setGamePid(null);
           setWatchingGame(false);
           setStartupStartedAt(null);
+          endLaunchProgress();
           return;
         }
-        // 启动熔断：点下启动后 15 秒还没见过游戏进程，就中断本次等待。
+        // 启动熔断：游戏真正被拉起（后端 spawn 阶段）后 15 秒还没见过游戏进程，才中断本次等待。
         // 比覆盖层会话自己的 60 秒超时更早，用户不用干等着，失败后可以立刻重试。
+        // 写启动配置 / 清理内存 / 映射工坊这些前置步骤可能就要十几秒，不计入这 15 秒，
+        // 否则会在游戏还没启动时就误报「15 秒内没有拉起游戏进程」（2026-12-31 用户反馈）。
+        const waitStart = launchWaitStartedAtRef.current;
+        if (waitStart === null) {
+          // 还没走到「拉起游戏」：只做兜底，防启动命令彻底卡死（正常几秒内完成）。
+          if (
+            shouldBreakLaunchWait({
+              sawRunning,
+              elapsedMs: Date.now() - launchStart,
+              timeoutMs: LAUNCH_PREPARE_TIMEOUT_MS,
+            })
+          ) {
+            breached = true;
+            launchBreakerFiredRef.current = true;
+            setWatchingGame(false);
+            setGamePid(null);
+            setStartupStartedAt(null);
+            setLaunchingGame(false);
+            endLaunchProgress();
+            showToast(
+              `启动准备超时：${Math.round(LAUNCH_PREPARE_TIMEOUT_MS / 1000)} 秒内没有开始拉起游戏，已中断本次启动等待，可直接重试。`,
+              "error",
+            );
+          }
+          return;
+        }
         if (
           shouldBreakLaunchWait({
             sawRunning,
-            elapsedMs: Date.now() - watchStart,
+            elapsedMs: Date.now() - waitStart,
           })
         ) {
           breached = true;
@@ -4613,6 +4939,7 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
           setStartupStartedAt(null);
           // 命令可能还挂在后端：把"启动中"的界面状态一起解开，按钮立刻可重试。
           setLaunchingGame(false);
+          endLaunchProgress();
           // 从游戏文件启动时游戏进程压根不经过 Steam，超时提示指向游戏本体；
           // Steam 启动才区分"Steam 没起来"和"Steam 在但游戏没拉起"两种排查方向。
           if (launchFromFilesRef.current) {
@@ -4623,7 +4950,20 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
           } else {
             // 查一下 Steam 是否在跑，让提示指向正确的排查方向。
             void invoke<boolean>("steam_process_running")
-              .then((steamRunning) => showToast(launchTimeoutMessage(steamRunning), "error"))
+              .then(async (steamRunning) => {
+                // Steam 拉起的游戏拿不到退出码：看 console.txt 有没有被这次启动改写过，
+                // 区分「Steam 没把游戏拉起来」和「游戏起过一次又闪退了」。
+                const diagnosis = await invoke<LaunchTimeoutDiagnosis | null>(
+                  "diagnose_launch_timeout",
+                  { sinceMs: waitStart },
+                ).catch(() => null);
+                showToast(
+                  diagnosis
+                    ? launchTimeoutMessage(steamRunning, diagnosis)
+                    : launchTimeoutMessage(steamRunning),
+                  "error",
+                );
+              })
               .catch(() => showToast(launchTimeoutMessage(false), "error"));
           }
           return;
@@ -4660,16 +5000,60 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
     setOverlaySession(null);
     setOverlayZbProgress(null);
     setStartupStartedAt(null);
+    endLaunchProgress();
+  }
+
+  /** 本次启动到此为止（失败 / 取消 / 超时 / 游戏退出）：不再接受进度消息，卡片恢复成「启动游戏」。 */
+  function endLaunchProgress() {
+    launchActiveRef.current = false;
+    setLaunchProgress(null);
+  }
+
+  /** 推进启动进度：阶段只往前走，同一阶段内换成最新的说明。启动已被判结束后不再推进
+   *  （例如熔断报过超时之后，卡住的启动命令才返回）。 */
+  function advanceLaunch(next: LaunchProgressState) {
+    if (!launchActiveRef.current) return;
+    setLaunchProgress((current) => (current ? mergeLaunchProgress(current, next) : next));
   }
 
   async function launchProjectZomboid() {
-    // 启动来源由「启动设置 › 从游戏文件启动（离线）」开关决定；
+    // 启动来源由「设置 › 启动 › 从游戏文件启动（离线）」开关决定；
     // 自定义游戏路径下强制离线（禁用 Steam 登录/启动），与后端保持一致。
     const fromFiles = launchFromGameFiles || customGamePathEnabled;
+    /** 预启动的后台 HTML 窗口是否尚未交给覆盖层会话（取消/失败时要销毁）。 */
+    let prewarmPending = false;
+    let prewarmPromise: Promise<boolean> = Promise.resolve(false);
+    const cancelPrewarm = async () => {
+      if (!prewarmPending) {
+        return;
+      }
+      prewarmPending = false;
+      await prewarmPromise.catch(() => false);
+      try {
+        await invoke("cancel_new_launch_screen");
+      } catch {
+        // 取消失败只影响后台窗口存活，不阻断启动流程。
+      }
+    };
     setLaunchingGame(true);
+    launchActiveRef.current = true;
+    setLaunchProgress({ stage: "prepare", detail: "正在检查内存上限与启动设置…" });
     try {
       if (memoryLimitMb === null) {
         throw new Error(memoryError ?? "正在读取系统内存，请稍后再试。");
+      }
+      // 预启动新启动界面的后台 WebView2 窗口：与下面的模组兼容性检查并行创建并加载
+      // HTML，游戏窗口出现时页面已经渲染完成，不需要注入后再等 WebView2 冷启动。
+      if (overlayDllPath.trim()) {
+        prewarmPending = true;
+        prewarmPromise = invoke<boolean>("prewarm_new_launch_screen").catch((error: unknown) => {
+          const message = error instanceof Error ? error.message : String(error);
+          void invoke("log_frontend_message", {
+            level: "warn",
+            message: `新启动界面预启动失败（不影响启动）：${message}`,
+          }).catch(() => undefined);
+          return false;
+        });
       }
       // 启动前模组兼容性预检：已启用 Java 模组的字节码引用了当前游戏已移除的
       // 类时（42.22 移除 zombie.util.list.PZArrayList，旧 Viewpoint 插件仍在引用），
@@ -4677,6 +5061,7 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
       // 让用户在启动前决定禁用还是硬闯。预检失败绝不阻断启动。
       if (!compatWarningIgnoredRef.current) {
         try {
+          advanceLaunch({ stage: "prepare", detail: "正在检查模组与游戏版本的兼容性…" });
           const report = await invoke<ModCompatReport>("check_mod_compatibility");
           if (report.issues.length > 0) {
             const lines = report.issues.slice(0, 12).map(
@@ -4687,6 +5072,7 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
               report.issues.length > 12
                 ? `\n…等 ${report.issues.length} 个模组（完整列表见启动器日志）`
                 : "";
+            advanceLaunch({ stage: "prepare", detail: "正在等你处理与游戏版本不兼容的模组…" });
             const answer = await showConfirm({
               title: "模组与当前游戏版本不兼容",
               body: `以下模组的字节码引用了当前游戏已不存在的类，启动后可能直接闪退：\n\n${lines.join("\n")}${more}\n\n禁用后可以正常进入游戏，之后可在「模组管理」重新启用。`,
@@ -4697,9 +5083,15 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
               ],
             });
             if (answer === "cancel") {
+              await cancelPrewarm();
+              endLaunchProgress();
               return;
             }
             if (answer === "disable") {
+              advanceLaunch({
+                stage: "prepare",
+                detail: `正在禁用 ${report.issues.length} 个不兼容的模组…`,
+              });
               const disabled = await invoke<number>("disable_mods_for_launch", {
                 modInfoPaths: report.issues.map((issue) => issue.modInfoPath),
               });
@@ -4719,12 +5111,18 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
           }).catch(() => undefined);
         }
       }
+      // 等预启动完成（正常情况下已与模组检查并行完成），保证覆盖层会话直接复用它。
+      if (prewarmPending) {
+        advanceLaunch({ stage: "prepare", detail: "正在准备游戏内加载界面…" });
+        await prewarmPromise;
+      }
       const normalizedLaunchArguments = launchArguments.map((argument) => argument.trim()).filter(Boolean);
       const joinedLaunchArguments = joinLaunchArguments(normalizedLaunchArguments);
-      // 计时从"点下按钮"开始，而不是等命令返回：后端如果卡在写启动配置之后的某一步，
-      // invoke 永远不返回，之前的状态机连等待都不会进入，15 秒熔断也不会触发
-      //（2026-11-08 实测：启动命令卡死时界面毫无反馈，也报不出超时）。
+      // 发出启动命令：这里的时刻只用来判定退出记录是不是本轮启动的。
+      // 15 秒等待熔断要等后端走到「spawn（开始拉起游戏）」才起算（见 launch-progress 监听），
+      // 否则写配置 / 清理内存这些前置步骤会吃掉等待时间，游戏还没启动就误报超时。
       launchClickedAtRef.current = Date.now();
+      launchWaitStartedAtRef.current = null;
       launchBreakerFiredRef.current = false;
       // 熔断提示要知道本次的启动来源：从游戏文件启动时提 Steam 就是误导。
       launchFromFilesRef.current = fromFiles;
@@ -4736,6 +5134,9 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
       setGameWindowReady(false);
       setGamePid(null);
       setWatchingGame(true);
+      // 从这里起进度由后端的 launch-progress 事件逐步推进；先给一个兜底说明，
+      // 万一事件没到（例如旧版后端）卡片上也不是空白。
+      advanceLaunch({ stage: "config", detail: "正在写入启动配置…" });
       // 离线启动时后端返回工坊映射结果，拼进成功提示（Steam 启动返回固定文案，忽略）。
       const launchNote = await invoke<string>("launch_project_zomboid", {
         launchArgs: normalizedLaunchArguments,
@@ -4746,6 +5147,14 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
         // "files" = 不经 Steam，按游戏目录 bat 的方式用自带 jre64 的 java 启动；
         // Steam 没在跑时后端会把创意工坊模组联接进 Zomboid\mods 供游戏扫描。
         launchSource: fromFiles ? "files" : null,
+      });
+      // 兜底：spawn 事件丢了（例如旧版后端）时，命令返回即游戏已开始拉起，等待计时从此刻起算。
+      if (launchWaitStartedAtRef.current === null) {
+        launchWaitStartedAtRef.current = Date.now();
+      }
+      advanceLaunch({
+        stage: "launch",
+        detail: fromFiles ? "游戏程序已启动，等待游戏进程…" : "已请求 Steam 启动，等待游戏进程…",
       });
       // 熔断已经报过超时：这条命令晚到的成功不再提示（游戏确实起来了也不重复打扰），
       // 但覆盖层仍然挂上，免得晚到的游戏丢掉注入。
@@ -4761,9 +5170,14 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
           overlayNote = await invoke<string>("start_overlay_session", {
             dllPath: overlayDllPath.trim(),
           });
+          // 会话线程已启动，预启动窗口由它接管（未能接管时由会话结束处统一清理）。
+          prewarmPending = false;
         } catch (error: unknown) {
           overlayNote = `无法监控游戏加载进度：${error instanceof Error ? error.message : String(error)}`;
+          await cancelPrewarm();
         }
+      } else {
+        await cancelPrewarm();
       }
       if (!breached) {
         const sourceNote = fromFiles ? "（从游戏文件启动，未经 Steam）" : "";
@@ -4773,6 +5187,11 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
         );
       }
     } catch (error: unknown) {
+      await cancelPrewarm();
+      // 启动命令失败（没走到拉起游戏）：停掉进程轮询，别让它在后台一直空转。
+      launchWaitStartedAtRef.current = null;
+      setWatchingGame(false);
+      endLaunchProgress();
       const message = error instanceof Error ? error.message : String(error);
       showToast(message, "error");
     } finally {
@@ -4894,7 +5313,7 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
   }
 
   async function disagreePrivacyPolicy() {
-    if (!(await askConfirm("不同意隐私协议", "确定不同意并退出 PZManager 吗？", {
+    if (!(await askConfirm("不同意隐私协议", "确定不同意并退出 PZL2 吗？", {
       danger: true,
       okLabel: "不同意并退出",
     }))) {
@@ -5554,23 +5973,33 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
     );
   }
 
-  async function saveVersionStore() {
-    setVersionStoreSaving(true);
-    try {
-      await invoke("save_version_store_path", { path: versionStoreDraft });
-      setVersionVerified(null);
-      showToast("备份保存位置已更新", "success");
-      await refreshVersionStatus();
-    } catch (error: unknown) {
-      showToast(error instanceof Error ? error.message : String(error), "error");
-    } finally {
-      setVersionStoreSaving(false);
-    }
+  /** 保存备份目录：输入框失焦、选完文件夹时立即写盘；与当前路径相同则跳过。 */
+  function saveVersionStore(path = versionStoreDraft): Promise<void> {
+    const next = path.trim();
+    if (versionBusy || next === versionStorePath) return Promise.resolve();
+    const task = versionStoreSaveChainRef.current.then(async () => {
+      setVersionStoreSaving(true);
+      try {
+        await invoke("save_version_store_path", { path: next });
+        setVersionVerified(null);
+        showToast("备份保存位置已更新", "success");
+        await refreshVersionStatus();
+      } catch (error: unknown) {
+        showToast(error instanceof Error ? error.message : String(error), "error");
+      } finally {
+        setVersionStoreSaving(false);
+      }
+    });
+    versionStoreSaveChainRef.current = task;
+    return task;
   }
 
   async function chooseVersionStoreDirectory() {
     const selected = await open({ title: "选择备份保存位置", directory: true, multiple: false });
-    if (typeof selected === "string") setVersionStoreDraft(selected);
+    if (typeof selected === "string") {
+      setVersionStoreDraft(selected);
+      await saveVersionStore(selected);
+    }
   }
 
   async function updateVersionParallel(enabled: boolean) {
@@ -6476,143 +6905,37 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
           </Box>
         </Box>
 
-        <Box
-          aria-hidden={!launchSettingsOpen}
-          className={`pz-launch-popover-shell pz-launch-settings-popover-shell${launchSettingsOpen ? " is-open" : ""}`}
-        >
-          <Box className="pz-launch-settings-popover">
-            <HStack justify="space-between" gap="3" mb="2" wrap="wrap">
-              <Box>
-                <Text color="gray.800" fontSize="sm" fontWeight="700">
-                  启动设置
-                </Text>
-                <Text color="gray.500" fontSize="xs">
-                  调整内存并选择背景
-                </Text>
-              </Box>
-              <BackgroundMenu
-                customBackgrounds={customBackgrounds}
-                onChooseCustom={() => void chooseCustomBackground()}
-                onOpenRecommendedWorkshop={openRecommendedWorkshop}
-                onScanWorkshop={() => void scanWorkshopBackgrounds()}
-                onSelect={(background) => {
-                  void applyBackground(background);
-                  showToast(`已设置背景：${background.name}`, "success");
-                }}
-                onSelectBuiltin={(background) => void selectBuiltinBackground(background)}
-                wallpaperEffect={wallpaperEffect}
-                wallpaperSettings={wallpaperEffectSettings}
-                onSetWallpaperDay={setWallpaperDay}
-                onSetWallpaperTime={setWallpaperTime}
-                onToggleWallpaperPin={toggleWallpaperPin}
-                onToggleWallpaperAutoContrast={toggleWallpaperAutoContrast}
-                pauseMusicOnLaunch={pauseMusicOnLaunch}
-                onTogglePauseMusicOnLaunch={() => {
-                  if (!pauseMusicOnLaunchSaving) {
-                    void updatePauseMusicOnLaunch(!pauseMusicOnLaunch);
-                  }
-                }}
-                workshopBackgrounds={workshopBackgrounds}
-                workshopLoading={workshopBackgroundLoading}
-                workshopScanProgress={workshopBackgroundScanProgress}
-              />
-            </HStack>
-
-            <HStack align="center" gap="3" justify="space-between" mb="3" wrap="wrap">
-              <Box flex="1" minW="200px">
-                <Text color="gray.800" fontSize="sm" fontWeight="700">
-                  从游戏文件启动（离线）
-                </Text>
-                <Text color="gray.500" fontSize="xs" mt="1">
-                  {customGamePathEnabled
-                    ? "已启用自定义游戏路径：启动始终从游戏文件进行，不再经过 Steam。"
-                    : "勾选后点「启动游戏」不经过 Steam，直接用游戏目录自带的 JRE 启动；Steam 未运行时会把创意工坊模组联接进模组目录，保证离线也能加载。"}
-                </Text>
-              </Box>
-              <Switch.Root
-                aria-label="从游戏文件启动（离线）"
-                checked={launchFromGameFiles || customGamePathEnabled}
-                disabled={launchFromGameFilesSaving || customGamePathEnabled}
-                onCheckedChange={(details) => void updateLaunchFromGameFiles(details.checked)}
-              >
-                <Switch.HiddenInput />
-                <Switch.Control>
-                  <Switch.Thumb />
-                </Switch.Control>
-              </Switch.Root>
-            </HStack>
-
-            <HStack justify="space-between" gap="3" mb="2" wrap="wrap">
-              <Text color="gray.700" fontSize="sm" fontWeight="700">
-                游戏内存
-              </Text>
-              <Text color="blue.700" fontFamily="mono" fontSize="sm" fontWeight="700">
-                {memoryLimitMb === null ? "读取中..." : formatMemoryMb(memoryLimitMb)}
-              </Text>
-            </HStack>
-            {systemMemoryMb !== null && memoryLimitMb !== null ? (
-              <>
-                <Box className="pz-memory-slider-wrap">
-                  {/* 拖动连续、松手吸附到 512MB 档位；保存只在松手后发一次。 */}
-                  <SnapSlider
-                    ariaLabel="游戏内存限制"
-                    className="pz-memory-slider"
-                    max={systemMemoryMb}
-                    min={MIN_MEMORY_MB}
-                    step={MEMORY_STEP_MB}
-                    value={memoryLimitMb}
-                    onChange={updateMemoryLimit}
-                    onCommit={commitMemoryLimit}
-                  />
-                </Box>
-                <HStack justify="space-between" color="gray.500" fontSize="xs" mt="2">
-                  <Text>{formatMemoryMb(MIN_MEMORY_MB)}</Text>
-                  <Text>系统上限 {formatMemoryMb(systemMemoryMb)}</Text>
-                </HStack>
-                <HStack className="pz-memory-recommendations" gap="3" mt="2" wrap="wrap">
-                  <Text color="green.700" fontSize="xs">
-                    默认：物理内存的一半
-                  </Text>
-                  {MEMORY_WARNING_MB <= systemMemoryMb && (
-                    <Text color="orange.700" fontSize="xs">
-                      参考线：16 GB
-                    </Text>
-                  )}
-                </HStack>
-                {memoryLimitMb > MEMORY_WARNING_MB && (
-                  <Text color="orange.700" fontSize="xs" mt="2">
-                    超出 16 GB 可能会导致游戏运行不稳定。
-                  </Text>
-                )}
-              </>
-            ) : (
-              <Text color={memoryError ? "red.600" : "gray.500"} fontSize="xs">
-                {memoryError ?? "正在读取系统物理内存..."}
-              </Text>
-            )}
-          </Box>
-        </Box>
-
         <Box className="pz-launch-card-shell">
           <Button
-            className={`pz-launch-card-button${gameWindowReady ? " pz-launch-slide-down" : ""}`}
-            disabled={detection.status !== "found" || !detection.paths.installPath || launchCooldown}
-            loading={launchingGame}
+            className={`pz-launch-card-button${launchProgress !== null ? " is-launching" : ""}${gameWindowReady ? " pz-launch-slide-down" : ""}`}
+            disabled={
+              detection.status !== "found" ||
+              !detection.paths.installPath ||
+              launchCooldown ||
+              launchingGame ||
+              launchProgress !== null
+            }
             onClick={() => void launchProjectZomboid()}
             size="lg"
             variant="plain"
             width="100%"
           >
-            <Stack align="center" gap="0" width="100%">
-              <Text className="pz-launch-card-title">启动游戏</Text>
-              <Text className="pz-launch-card-subtitle">Project Zomboid</Text>
-              {/* 上次切换/保存的版本名称：没有版本记录时整行不渲染。 */}
-              {activeVersionLabel ? (
-                <Text className="pz-launch-card-version" title={activeVersionLabel}>
-                  {activeVersionLabel}
-                </Text>
-              ) : null}
-            </Stack>
+            {launchProgress ? (
+              // 点下启动后：阶段式进度条 + 一行实时说明（取代原来的转圈），
+              // 见 components/launchProgress.tsx。游戏窗口出现、卡片滑出后才清掉。
+              <LaunchProgressView progress={launchProgress} />
+            ) : (
+              <Stack align="center" gap="0" width="100%">
+                <Text className="pz-launch-card-title">启动游戏</Text>
+                <Text className="pz-launch-card-subtitle">Project Zomboid</Text>
+                {/* 上次切换/保存的版本名称：没有版本记录时整行不渲染。 */}
+                {activeVersionLabel ? (
+                  <Text className="pz-launch-card-version" title={activeVersionLabel}>
+                    {activeVersionLabel}
+                  </Text>
+                ) : null}
+              </Stack>
+            )}
           </Button>
           <Button
             className={`pz-launch-card-button pz-launch-stop-button${gameWindowReady ? " is-in" : ""}`}
@@ -6634,8 +6957,9 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
               className={`pz-launch-icon-button${gameWindowReady ? " pz-launch-slide-left" : ""}`}
               onClick={(event) => {
                 event.stopPropagation();
-                setLaunchSettingsOpen((open) => !open);
                 setLaunchDetailsOpen(false);
+                switchSettingsPage("startup");
+                navigateToPage("settings");
               }}
               title="启动设置"
               variant="plain"
@@ -6648,7 +6972,6 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
               onClick={(event) => {
                 event.stopPropagation();
                 setLaunchDetailsOpen((open) => !open);
-                setLaunchSettingsOpen(false);
               }}
               title="启动详情"
               variant="plain"
@@ -6772,7 +7095,7 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
   );
 
   const launcherLogSettingsContent = (
-    <Box className="pz-panel pz-launcher-log-panel">
+    <Box className="pz-panel">
       <HStack align="start" gap="3" justify="space-between" wrap="wrap">
         <Box flex="1" minW="0">
           <Text color="gray.900" fontSize="lg" fontWeight="700">启动器日志</Text>
@@ -6938,8 +7261,49 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
               </SupportOptionRow>
               )}
 
+              {detection.status === "found" &&
+                (detection.paths.installPath || detection.paths.viewpoint3d.mods.some((item) => item.subscribed)) && (
+              <SupportOptionRow
+                badge={detection.paths.viewpoint3d.ready ? "订阅完整" : "需要订阅"}
+                badgePalette={detection.paths.viewpoint3d.ready ? "green" : "orange"}
+                description="需要订阅 Project Viewpoint 和 ZombieBuddy 两个创意工坊模组。"
+                expanded={supportViewpointExpanded}
+                name="Project Viewpoint 3D 模组配置"
+                onToggle={() => setSupportViewpointExpanded((value) => !value)}
+              >
+                <HStack className="pz-viewpoint-mod-list" gap="1" mt="2" wrap="wrap">
+                  {detection.paths.viewpoint3d.mods.map((mod) => (
+                    <Badge
+                      key={mod.name}
+                      colorPalette={mod.subscribed ? "green" : "gray"}
+                      variant={mod.subscribed ? "subtle" : "outline"}
+                    >
+                      {mod.name} · {mod.subscribed ? "已订阅" : "未订阅"}
+                    </Badge>
+                  ))}
+                </HStack>
+                {!detection.paths.viewpoint3d.ready && (
+                  <Text color="orange.700" fontSize="sm" mt="2">
+                    缺少：{detection.paths.viewpoint3d.missingComponents.join("、")}
+                  </Text>
+                )}
+                <HStack gap="1" mt="3" wrap="wrap">
+                  <Button
+                    colorPalette="blue"
+                    disabled={!detection.paths.viewpoint3d.ready || !detection.paths.installPath}
+                    loading={configuringViewpoint}
+                    onClick={() => void configureViewpointThreeD()}
+                    size="sm"
+                  >
+                    一键配置 3D 模组
+                  </Button>
+                </HStack>
+              </SupportOptionRow>
+              )}
+
               {detection.status === "found" && detection.paths.installPath && pzOptimizationStatus && (
               <SupportOptionRow
+                deprecated
                 badge={
                   pzOptimizationInstalledCurrent
                     ? "已安装"
@@ -7046,46 +7410,6 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
                 <Text color="orange.700" fontSize="xs" mt="3">
                   安装会替换部分游戏文件，卸载时会自动还原。安装前请先完全退出游戏；暂未测试与其他模组、多人游戏的兼容性。
                 </Text>
-              </SupportOptionRow>
-              )}
-
-              {detection.status === "found" &&
-                (detection.paths.installPath || detection.paths.viewpoint3d.mods.some((item) => item.subscribed)) && (
-              <SupportOptionRow
-                badge={detection.paths.viewpoint3d.ready ? "订阅完整" : "需要订阅"}
-                badgePalette={detection.paths.viewpoint3d.ready ? "green" : "orange"}
-                description="需要订阅 Project Viewpoint 和 ZombieBuddy 两个创意工坊模组。"
-                expanded={supportViewpointExpanded}
-                name="Project Viewpoint 3D 模组配置"
-                onToggle={() => setSupportViewpointExpanded((value) => !value)}
-              >
-                <HStack className="pz-viewpoint-mod-list" gap="1" mt="2" wrap="wrap">
-                  {detection.paths.viewpoint3d.mods.map((mod) => (
-                    <Badge
-                      key={mod.name}
-                      colorPalette={mod.subscribed ? "green" : "gray"}
-                      variant={mod.subscribed ? "subtle" : "outline"}
-                    >
-                      {mod.name} · {mod.subscribed ? "已订阅" : "未订阅"}
-                    </Badge>
-                  ))}
-                </HStack>
-                {!detection.paths.viewpoint3d.ready && (
-                  <Text color="orange.700" fontSize="sm" mt="2">
-                    缺少：{detection.paths.viewpoint3d.missingComponents.join("、")}
-                  </Text>
-                )}
-                <HStack gap="1" mt="3" wrap="wrap">
-                  <Button
-                    colorPalette="blue"
-                    disabled={!detection.paths.viewpoint3d.ready || !detection.paths.installPath}
-                    loading={configuringViewpoint}
-                    onClick={() => void configureViewpointThreeD()}
-                    size="sm"
-                  >
-                    一键配置 3D 模组
-                  </Button>
-                </HStack>
               </SupportOptionRow>
               )}
             </Stack>
@@ -7979,6 +8303,22 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
             </Switch.Control>
           </Switch.Root>
         </SettingsRow>
+        <SettingsRow
+          label="新启动界面"
+          hint="实验性：后台 WebView2 窗口渲染 HTML 加载页，经 DWM 缩略图合成到游戏窗口。仅窗口/无边框模式生效，真全屏回退原覆盖层；下次启动游戏生效。"
+        >
+          <Switch.Root
+            aria-label="新启动界面"
+            checked={newLaunchScreen}
+            disabled={newLaunchScreenSaving}
+            onCheckedChange={(details) => void updateNewLaunchScreen(details.checked)}
+          >
+            <Switch.HiddenInput />
+            <Switch.Control>
+              <Switch.Thumb />
+            </Switch.Control>
+          </Switch.Root>
+        </SettingsRow>
       </SettingsSection>
 
       <SettingsSection title="外观">
@@ -8581,13 +8921,13 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
     </Box>
   );
 
-  /** 设置 › 启动：启动阶段的内存清理与启动器行为。
+  /** 设置 › 启动：启动背景、游戏内存、启动阶段的内存清理与启动器行为。
       「极速启动」已移到「实验性功能」页（见 experimentalSettingsContent）。 */
   const startupSettingsContent = (
     <Box className="pz-panel pz-startup-settings-panel">
       <Text color="gray.900" fontSize="lg" fontWeight="700">启动</Text>
       <Text color="gray.500" fontSize="sm" mt="1">
-        启动时的内存清理与启动器行为；「极速启动」等实验性开关在「实验性功能」页。
+        启动背景、游戏内存、启动方式与内存清理；「极速启动」等实验性开关在「实验性功能」页。
       </Text>
 
       <Box mt="5" pt="4" borderTopWidth="1px" borderColor="gray.200">
@@ -8694,6 +9034,101 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
             </Switch.Control>
           </Switch.Root>
         </HStack>
+      </Box>
+
+      <Box mt="5" pt="4" borderTopWidth="1px" borderColor="gray.200">
+        <HStack align="center" gap="4" justify="space-between" wrap="wrap">
+          <Box flex="1" minW="240px">
+            <Text color="gray.800" fontSize="sm" fontWeight="700">
+              启动背景
+            </Text>
+            <Text color="gray.500" fontSize="xs" mt="1">
+              选择启动页壁纸；内置背景、创意工坊背景、本机图片和壁纸效果都在这个菜单里。
+            </Text>
+          </Box>
+          <BackgroundMenu
+            customBackgrounds={customBackgrounds}
+            onChooseCustom={() => void chooseCustomBackground()}
+            onOpenRecommendedWorkshop={openRecommendedWorkshop}
+            onScanWorkshop={() => void scanWorkshopBackgrounds()}
+            onSelect={(background) => {
+              void applyBackground(background);
+              showToast(`已设置背景：${background.name}`, "success");
+            }}
+            onSelectBuiltin={(background) => void selectBuiltinBackground(background)}
+            wallpaperEffect={wallpaperEffect}
+            wallpaperSettings={wallpaperEffectSettings}
+            onSetWallpaperDay={setWallpaperDay}
+            onSetWallpaperTime={setWallpaperTime}
+            onToggleWallpaperPin={toggleWallpaperPin}
+            onToggleWallpaperAutoContrast={toggleWallpaperAutoContrast}
+            pauseMusicOnLaunch={pauseMusicOnLaunch}
+            onTogglePauseMusicOnLaunch={() => {
+              if (!pauseMusicOnLaunchSaving) {
+                void updatePauseMusicOnLaunch(!pauseMusicOnLaunch);
+              }
+            }}
+            workshopBackgrounds={workshopBackgrounds}
+            workshopLoading={workshopBackgroundLoading}
+            workshopScanProgress={workshopBackgroundScanProgress}
+          />
+        </HStack>
+      </Box>
+
+      <Box mt="5" pt="4" borderTopWidth="1px" borderColor="gray.200">
+        <HStack align="center" gap="4" justify="space-between" wrap="wrap">
+          <Box flex="1" minW="240px">
+            <Text color="gray.800" fontSize="sm" fontWeight="700">
+              游戏内存
+            </Text>
+            <Text color="gray.500" fontSize="xs" mt="1">
+              启动游戏时分配给游戏的 JVM 最大内存；拖动松手后自动保存。
+            </Text>
+          </Box>
+          <Text color="blue.700" fontFamily="mono" fontSize="sm" fontWeight="700">
+            {memoryLimitMb === null ? "读取中..." : formatMemoryMb(memoryLimitMb)}
+          </Text>
+        </HStack>
+        {systemMemoryMb !== null && memoryLimitMb !== null ? (
+          <>
+            <Box className="pz-memory-slider-wrap" maxW="420px" mt="3">
+              {/* 拖动连续、松手吸附到 512MB 档位；保存只在松手后发一次。 */}
+              <SnapSlider
+                ariaLabel="游戏内存限制"
+                className="pz-memory-slider"
+                max={systemMemoryMb}
+                min={MIN_MEMORY_MB}
+                step={MEMORY_STEP_MB}
+                value={memoryLimitMb}
+                onChange={updateMemoryLimit}
+                onCommit={commitMemoryLimit}
+              />
+            </Box>
+            <HStack justify="space-between" color="gray.500" fontSize="xs" mt="2">
+              <Text>{formatMemoryMb(MIN_MEMORY_MB)}</Text>
+              <Text>系统上限 {formatMemoryMb(systemMemoryMb)}</Text>
+            </HStack>
+            <HStack className="pz-memory-recommendations" gap="3" mt="2" wrap="wrap">
+              <Text color="green.700" fontSize="xs">
+                默认：物理内存的一半
+              </Text>
+              {MEMORY_WARNING_MB <= systemMemoryMb && (
+                <Text color="orange.700" fontSize="xs">
+                  参考线：16 GB
+                </Text>
+              )}
+            </HStack>
+            {memoryLimitMb > MEMORY_WARNING_MB && (
+              <Text color="orange.700" fontSize="xs" mt="2">
+                超出 16 GB 可能会导致游戏运行不稳定。
+              </Text>
+            )}
+          </>
+        ) : (
+          <Text color={memoryError ? "red.600" : "gray.500"} fontSize="xs" mt="2">
+            {memoryError ?? "正在读取系统物理内存..."}
+          </Text>
+        )}
       </Box>
 
       <Box mt="5" pt="4" borderTopWidth="1px" borderColor="gray.200">
@@ -8844,8 +9279,8 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
     </Box>
   );
 
-  /** 设置 › 实验性功能：极速启动 + 自动加入服务器。
-      原理：启动器往游戏目录写 pzmanager 的钩子 Lua，主菜单就绪后替用户点一次「连接」；
+  /** 设置 › 实验性功能：极速启动 + 自动加入服务器 + 模组安全扫描。
+      自动加入原理：启动器往游戏目录写 PZL2 的钩子 Lua，主菜单就绪后替用户点一次「连接」；
       只依赖 B42 原生 API，游戏更新导致 API 变化时钩子静默失效，不影响正常启动。 */
   const experimentalSettingsContent = (
     <Box className="pz-panel pz-general-settings-panel">
@@ -8989,11 +9424,17 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
         ) : null}
       </SettingsSection>
       <Text color="gray.500" fontSize="xs" mt="3">
-        实现说明：往游戏目录 media/lua/client/ 写一个 pzmanager 的钩子（pzm_autojoin.lua，散装
+        实现说明：往游戏目录 media/lua/client/ 写一个 PZL2 的钩子（pzm_autojoin.lua，散装
         Lua 游戏会自动加载），主菜单就绪后调用与直连弹窗「连接」按钮相同的官方 API；
         模组同步确认、密码错误、Google 二次验证等弹窗仍会正常出现，不想自动连时在游戏里点返回即可。
         游戏大版本更新清掉钩子后，下一次从启动器启动会自动重装。
       </Text>
+      <SettingsSection
+        title="模组安全扫描"
+        titleExtra={<Badge colorPalette="orange" size="sm">实验性</Badge>}
+      >
+        {renderModSecuritySection()}
+      </SettingsSection>
     </Box>
   );
 
@@ -9041,7 +9482,7 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
     <Box className="pz-panel pz-about-panel">
       <Text color="gray.900" fontSize="lg" fontWeight="700">关于</Text>
       <Text color="gray.500" fontSize="sm" mt="1">
-        PZMANAGER 的版本与作者信息。
+        PZL2 的版本与作者信息。
       </Text>
       <Box mt="4">
         <Text color="gray.800" fontSize="sm" fontWeight="700">作者</Text>
@@ -9055,7 +9496,7 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
               <Text color="gray.600" fontSize="sm">叁葉</Text>
               <Text color="gray.500" fontSize="xs">邮箱 / QQ：757739990@qq.com</Text>
             </HStack>
-            <Text color="gray.500" fontSize="xs" mt="0.5">Project Zomboid Manager 的开发者!<p>(小声:其实up才高二)</p></Text>
+            <Text color="gray.500" fontSize="xs" mt="0.5">Plain Zomboid Launcher 2 的开发者!<p>(小声:其实up才高二)</p></Text>
           </Box>
         </HStack>
       </Box>
@@ -9076,10 +9517,10 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
         <Text color="gray.800" fontSize="sm" fontWeight="700">项目仓库</Text>
         <HStack gap="2" mt="1" align="center">
           <Text color="gray.500" fontSize="sm" overflowWrap="anywhere">
-            https://github.com/sanyectop/pzmanager-main
+            https://github.com/sanyectop/PZL2
           </Text>
           <Button
-            onClick={() => void openUrl("https://github.com/sanyectop/pzmanager-main")}
+            onClick={() => void openUrl("https://github.com/sanyectop/PZL2")}
             size="sm"
             variant="ghost"
           >
@@ -9107,14 +9548,14 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
       </Box>
       <Box mt="5">
         <HStack gap="2" wrap="wrap">
-          <Text color="gray.800" fontSize="md" fontWeight="800">PZMANAGER</Text>
+          <Text color="gray.800" fontSize="md" fontWeight="800">PZL2</Text>
           <Badge colorPalette="blue" size="sm">v{APP_DEV_BUILD?.base ?? appManifest.version}</Badge>
           {APP_DEV_BUILD ? (
             <Badge colorPalette="purple" size="sm">DevBuild {APP_DEV_BUILD.buildId}</Badge>
           ) : null}
         </HStack>
         <Text color="gray.500" fontSize="sm" mt="2">
-          Project Zomboid（僵尸毁灭工程）的 Windows 桌面启动器 + 模组管理器：
+          PZL2（Plain Zomboid Launcher 2）是 Project Zomboid（僵尸毁灭工程）的 Windows 桌面启动器 + 模组管理器：
           整合创意工坊订阅、JAR 模组管理、内置翻译器与下载器，不修改游戏本体。
         </Text>
       </Box>
@@ -9602,22 +10043,28 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
               <Text color="gray.800" fontSize="sm" fontWeight="700">备份保存位置</Text>
               <HintDot
                 label="备份保存位置说明"
-                text={"默认放在用户目录的 Zomboid\\.pzmanager\\versions。\n\n换位置不会搬走已有的备份，需要自己复制过去。"}
+                text={"默认放在用户目录的 Zomboid\\.pzmanager\\versions。\n\n换位置不会搬走已有的备份，需要自己复制过去。修改路径后失焦、或选完文件夹都会立即保存。"}
               />
             </HStack>
             <HStack gap="2" mt="1" wrap="wrap">
               <Input
                 aria-label="备份保存位置"
+                disabled={versionBusy || versionStoreSaving}
                 flex="1"
                 minW="240px"
+                onBlur={() => void saveVersionStore()}
                 onChange={(event) => setVersionStoreDraft(event.currentTarget.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") {
+                    event.currentTarget.blur();
+                  }
+                }}
                 placeholder="留空使用默认位置"
                 ref={versionStoreInputRef}
                 size="sm"
                 value={versionStoreDraft}
               />
-              <Button onClick={() => void chooseVersionStoreDirectory()} size="sm" variant="outline">浏览</Button>
-              <Button disabled={versionBusy} loading={versionStoreSaving} onClick={() => void saveVersionStore()} size="sm" variant="outline">保存</Button>
+              <Button disabled={versionBusy} onClick={() => void chooseVersionStoreDirectory()} size="sm" variant="outline">浏览</Button>
             </HStack>
             {versionStoreOnSystemDrive(versionStorePath) ? (
               <HStack align="center" gap="2" mt="1" wrap="wrap">
@@ -10405,13 +10852,14 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
       <Box>
         <Text color="gray.900" fontSize="lg" fontWeight="700">百宝箱</Text>
         <Text color="gray.500" fontSize="xs" mt="1">
-          翻译、下载和运行状态集中在这里，随时可用。卡片按单列全宽排列。
+          翻译、下载、运行状态与启动器日志集中在这里，随时可用。卡片按单列全宽排列。
         </Text>
       </Box>
       <Box className="pz-toolbox-grid">
         <Box className="pz-toolbox-card">{translatorSettingsContent}</Box>
         <Box className="pz-toolbox-card">{downloaderSettingsContent}</Box>
         {consoleContent}
+        <Box className="pz-toolbox-card">{launcherLogSettingsContent}</Box>
       </Box>
     </Box>
   );
@@ -10708,18 +11156,6 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
             百宝箱
           </Button>
           <Button
-            aria-current={settingsPage === "logs" ? "page" : undefined}
-            className={`pz-resource-center-sidebar-item ${
-              settingsPage === "logs" ? "pz-resource-center-sidebar-item-active" : ""
-            }`}
-            onClick={() => switchSettingsPage("logs")}
-            size="sm"
-            variant="ghost"
-          >
-            <FontAwesomeIcon aria-hidden="true" className="pz-settings-nav-icon" icon={faFileLines} />
-            日志
-          </Button>
-          <Button
             aria-current={settingsPage === "modLoader" ? "page" : undefined}
             className={`pz-resource-center-sidebar-item ${
               settingsPage === "modLoader" ? "pz-resource-center-sidebar-item-active" : ""
@@ -10787,8 +11223,6 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
               ? gameOptionsSettingsContent
             : settingsPage === "toolbox"
               ? toolboxContent
-            : settingsPage === "logs"
-              ? launcherLogSettingsContent
               : settingsPage === "modLoader"
                 ? modLoaderSettingsContent
                 : settingsPage === "experimental"
@@ -11505,6 +11939,125 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
       </Box>
     </Box>
   );
+  /** 模组安全扫描（静态体检）：设置 › 实验性功能里的一节（2026-12-26 从「模组管理 › 安全扫描」移来）。
+   *  写成函数声明而不是 const JSX：函数声明会提升，前面定义的 experimentalSettingsContent 才能直接调用它。 */
+  function renderModSecuritySection() {
+    const sortedItems = sortModSecurityItems(modSecurityReport?.items ?? []);
+    const summary = summarizeModSecurity(sortedItems);
+    const verdictPalette = (verdict: ModSecurityItem["verdict"]): "red" | "orange" | "yellow" | "green" =>
+      verdict === "high" ? "red" : verdict === "review" ? "orange" : verdict === "notice" ? "yellow" : "green";
+    const severityPalette = (
+      severity: ModSecurityItem["findings"][number]["severity"],
+    ): "red" | "orange" | "yellow" | "gray" =>
+      severity === "high" ? "red" : severity === "medium" ? "orange" : severity === "low" ? "yellow" : "gray";
+    return (
+      <Box className="pz-mod-security-section">
+        <HStack align="center" className="pz-mod-security-bar" gap="3" justify="space-between" wrap="wrap">
+          <Text color="gray.500" fontSize="xs" flex="1" minW="240px">
+            静态体检：检查模组文件、JAR 字节码与 Lua 源码；只读本地文件、不联网、不修改模组。
+          </Text>
+          <HStack className="pz-mod-header-tools" gap="2" wrap="wrap">
+            <Button onClick={() => void openModSecurityLogFolder()} size="sm" title="每次扫描的报告都存档在 .pzmanager\mod-security-logs" variant="ghost">
+              扫描日志文件夹
+            </Button>
+            <Button loading={modSecurityLoading} onClick={() => void startModSecurityScan()} size="sm" variant="outline">
+              {modSecurityReport ? "重新扫描" : "开始扫描"}
+            </Button>
+          </HStack>
+        </HStack>
+        {modSecurityLoading && (
+          <Box className="pz-jar-scan-progress" aria-label="模组安全扫描进度">
+            <Box
+              className="pz-jar-scan-progress-value"
+              style={{
+                width: `${modSecurityProgress.total > 0 ? Math.min(100, (modSecurityProgress.scanned / modSecurityProgress.total) * 100) : 0}%`,
+              }}
+            />
+          </Box>
+        )}
+        {!modSecurityReport ? (
+          <Box className="pz-mod-security-body pz-mod-security-empty" textAlign="center">
+            <Text color="gray.800" fontWeight="700">
+              {modSecurityLoading ? "正在扫描模组…" : "尚未扫描"}
+            </Text>
+            <Text color="gray.500" fontSize="sm" mt="1">
+              点击「开始扫描」检查全部已安装模组。首次扫描为每个模组建立文件基线，此后每次扫描会额外对比出新增脚本、可执行文件和被更新的 JAR。
+            </Text>
+          </Box>
+        ) : (
+          <Box className="pz-mod-security-body">
+            <HStack justify="space-between" color="gray.500" fontSize="sm" mb="2" wrap="wrap">
+              <Text>
+                {modSecurityLoading
+                  ? modSecurityScanStatusLabel(modSecurityProgress.scanned, modSecurityProgress.total)
+                  : `扫描时间：${new Date(modSecurityReport.scannedAt * 1000).toLocaleString()} · 用时 ${(modSecurityReport.durationMs / 1000).toFixed(1)} 秒${
+                      modSecurityReport.logPath ? ` · 已存档：${modSecurityLogFileName(modSecurityReport.logPath)}` : ""
+                    }`}
+              </Text>
+              <Text>
+                未发现风险 {summary.clean} · 有提示 {summary.notice} · 建议复核 {summary.review} · 高风险{" "}
+                {summary.high}
+                {summary.changed > 0 ? ` · 有更新 ${summary.changed}` : ""}
+              </Text>
+            </HStack>
+            <Stack className="pz-jar-mod-list pz-mod-security-list" gap="2">
+              {sortedItems.map((mod) => (
+                <Box className="pz-mod-security-item" data-verdict={mod.verdict} key={mod.key}>
+                  <HStack justify="space-between" gap="2" wrap="wrap">
+                    <HStack gap="2" minW="0" wrap="wrap">
+                      <Badge colorPalette={verdictPalette(mod.verdict)} size="sm">
+                        {modSecurityVerdictLabel(mod.verdict)}
+                      </Badge>
+                      <Text color="gray.900" fontSize="sm" fontWeight="700">
+                        {mod.name}
+                      </Text>
+                      <Text color="gray.500" fontSize="xs">
+                        {modSecuritySourceLabel(mod.source)}
+                        {mod.workshopId ? ` · ${mod.workshopId}` : ""} · {mod.filesScanned} 个文件 · {formatModSecurityBytes(mod.totalBytes)}
+                      </Text>
+                    </HStack>
+                  </HStack>
+                  {(mod.changes.length > 0 || mod.findings.length > 0) && (
+                    <Stack gap="1" mt="2">
+                      {mod.changes.map((change, index) => (
+                        <HStack align="start" gap="2" key={`change-${change.kind}-${change.path}-${index}`}>
+                          <Badge colorPalette={severityPalette(change.severity)} size="sm">
+                            更新 · {modSecurityChangeLabel(change.kind)}
+                          </Badge>
+                          <Text color="gray.700" fontSize="xs" wordBreak="break-all">
+                            {change.detail}：{change.path}
+                          </Text>
+                        </HStack>
+                      ))}
+                      {mod.findings.map((finding, index) => (
+                        <HStack align="start" gap="2" key={`finding-${finding.code}-${finding.path}-${index}`}>
+                          <Badge colorPalette={severityPalette(finding.severity)} size="sm">
+                            {modSecuritySeverityLabel(finding.severity)}
+                          </Badge>
+                          <Box minW="0">
+                            <Text color="gray.800" fontSize="xs" fontWeight="700">
+                              {finding.title}
+                            </Text>
+                            <Text color="gray.500" fontSize="xs" wordBreak="break-all">
+                              {finding.path}
+                              {finding.line ? `:${finding.line}` : ""} · {finding.detail}
+                            </Text>
+                          </Box>
+                        </HStack>
+                      ))}
+                    </Stack>
+                  )}
+                </Box>
+              ))}
+            </Stack>
+            <Text color="gray.500" fontSize="xs" mt="3">
+              说明：静态扫描只检查已知的高风险特征（可执行文件、命令调用、网络访问、路径穿越、可疑脚本等），「未发现风险特征」不代表模组一定安全；合法模组也可能使用高级能力，请结合模组来源与作者判断。
+            </Text>
+          </Box>
+        )}
+      </Box>
+    );
+  }
   const modsContent = (
     <Box className="pz-resource-center pz-mod-management">
       <Box as="nav" aria-label="模组管理分类" className="pz-resource-center-sidebar pz-mod-sidebar">
@@ -11651,13 +12204,22 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
           </Button>
         </Stack>
       </Box>
-      <Box className="pz-resource-center-main">{modManagementPage === "lua" ? luaModsContent : jarModsContent}</Box>
+        <Box className="pz-resource-center-main">{modManagementPage === "jar" ? jarModsContent : luaModsContent}</Box>
     </Box>
   );
+  const announcements = useMemo(() => visibleAnnouncements(announcementFeed), [announcementFeed]);
+  const announcementBarVisible =
+    announcementReady && !announcementDismissed && announcements.length > 0;
+  const closeAnnouncement = () => {
+    if (!announcementBarVisible || announcementClosing) {
+      return;
+    }
+    setAnnouncementClosing(true);
+  };
   const shell = (
     <Box
       as="main"
-      className={`pz-app-shell ${developerMode ? "pz-developer-mode" : "pz-simple-mode"}${wallpaperSeasonal ? " pz-app-shell-seasonal" : ""}`}
+      className={`pz-app-shell ${developerMode ? "pz-developer-mode" : "pz-simple-mode"}${wallpaperSeasonal ? " pz-app-shell-seasonal" : ""}${activePage === "launch" ? " pz-shell-launch" : ""}${announcementBarVisible ? " pz-has-announcement" : ""}`}
       minH="100vh"
       style={
         backgroundUrl
@@ -11681,8 +12243,8 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
         taskPanelOpen={taskPanelOpen}
       >
         <Box className="pz-sidebar-brand">
-          <Box className="pz-top-nav-logo">PZM</Box>
-          <Text className="pz-top-nav-title">PZMANAGER</Text>
+          <Box className="pz-top-nav-logo">PZL2</Box>
+          <Text className="pz-top-nav-title">PZL2</Text>
         </Box>
         <Box as="aside" className="pz-sidebar">
           <Stack as="nav" aria-label="应用主导航" className="pz-side-nav" gap="1">
@@ -11714,6 +12276,13 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
           </Stack>
         </Box>
       </WindowTitlebar>
+      {announcementBarVisible ? (
+        <AnnouncementBar
+          announcements={announcements}
+          closing={announcementClosing}
+          onClose={closeAnnouncement}
+        />
+      ) : null}
       {taskPanelOpen && (
         <TaskCenterPanel
           closing={taskPanelClosing}
@@ -11951,13 +12520,13 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
             >
               <Text color="gray.900" fontSize="lg" fontWeight="700">隐私协议与使用条款</Text>
               <Text color="gray.500" fontSize="xs" mt="1">
-                使用 PZManager 前请阅读并同意以下协议。页面加载不出来时，也可以直接看下方的要点。
+                使用 PZL2 前请阅读并同意以下协议。页面加载不出来时，也可以直接看下方的要点。
               </Text>
               <Box className="pz-privacy-frame-wrap" mt="3">
                 <iframe
                   className="pz-privacy-frame"
                   src="https://pzm.sanyec.top/policy.html?wall=true"
-                  title="PZManager 隐私协议"
+                  title="PZL2 隐私协议"
                 />
               </Box>
               <Button

@@ -705,6 +705,89 @@ pub(crate) fn jar_scan_inputs() -> Vec<PathBuf> {
         .collect()
 }
 
+/// 磁盘上所有 mod.info / mod.info.disabled 的模组 id（小写），**包括被禁用的**。
+///
+/// 「被拒绝加载的模组」收尾判定用：default.txt 里启用了、游戏却没打印 `loading` 的 id，
+/// 要先弄清它在磁盘上是什么状态——被改名禁用的（启动器的 JAR 管理 / 启动前兼容性预检
+/// 禁用模组的方式，id 会留在 default.txt 里）和本机根本没装的，都不是被游戏拒绝。
+/// 注意 ZombieBuddy 式的 Java 模组没有独立的 mod.info：Lua 壳的 mod.info 里多写
+/// `javaJarFile` / `javaPkgName` 而已，id 还是 Lua 壳的；jar 加不加载要看 ZombieBuddy 的日志。
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub(crate) struct ModInfoDiskIndex {
+    /// 本机找得到的模组 id（不管启用还是禁用）。
+    pub(crate) known: HashSet<String>,
+    /// 至少有一个 mod.info 被改名成 `mod.info.disabled` 的 id。
+    pub(crate) disabled: HashSet<String>,
+}
+
+pub(crate) fn mod_info_disk_index() -> ModInfoDiskIndex {
+    mod_info_disk_index_at(&jar_scan_inputs())
+}
+
+/// [`mod_info_disk_index`] 的本体：对给定根目录（`Zomboid\mods` 与各 Steam 库的工坊
+/// `content8600`）建索引。拆出来是为了能用临时目录测。
+pub(crate) fn mod_info_disk_index_at(roots: &[PathBuf]) -> ModInfoDiskIndex {
+    let mut index = ModInfoDiskIndex::default();
+    for root in roots {
+        for path in discover_mod_info_files_pruned(root) {
+            let disabled = path
+                .file_name()
+                .is_some_and(|name| name.to_string_lossy().eq_ignore_ascii_case("mod.info.disabled"));
+            let Ok(content) = fs::read_to_string(&path) else {
+                continue;
+            };
+            let Some(id) = parse_lua_mod_info(&content).id else {
+                continue;
+            };
+            index.known.insert(id.to_lowercase());
+            if disabled {
+                index.disabled.insert(id.to_lowercase());
+            }
+        }
+    }
+    index
+}
+
+/// 只找 mod.info / mod.info.disabled 的目录遍历。
+///
+/// [`discover_mod_info_files`] 会把整个模组树走一遍（它还要给 JAR 列表用，不走不行）；
+/// 这里跳过 `media/` 下除 `java/` 以外的子目录——mod.info 只出现在模组根、版本目录和
+/// `common/`（ZombieBuddy 式的 Java 模组和它的 Lua 壳共用同一个 mod.info，没有独立的一份），
+/// Lua / 贴图 / 脚本目录里没有；`media/java/` 不剪，只是不排除有模组把声明放在那儿。
+/// 整个工坊树逐层走一遍要好几秒，覆盖层会话收尾时等不起。
+fn discover_mod_info_files_pruned(root: &Path) -> Vec<PathBuf> {
+    // 栈里带一个「这个目录是不是 media/」的标记：是的话只进它的 java/ 子目录。
+    let mut pending = vec![(root.to_path_buf(), false)];
+    let mut found = Vec::new();
+    while let Some((directory, is_media)) = pending.pop() {
+        let Ok(entries) = fs::read_dir(&directory) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            let Ok(file_type) = entry.file_type() else {
+                continue;
+            };
+            if file_type.is_symlink() {
+                continue;
+            }
+            let name = entry.file_name().to_string_lossy().to_ascii_lowercase();
+            if file_type.is_file() {
+                if name == "mod.info" || name == "mod.info.disabled" {
+                    found.push(path);
+                }
+            } else if file_type.is_dir() && !is_ignored_mod_directory(&name) {
+                if is_media && name != "java" {
+                    continue;
+                }
+                pending.push((path, name == "media"));
+            }
+        }
+    }
+    found.sort();
+    found
+}
+
 /// 「注入项反查」结果：一个引用了指定注入项（游戏类/补丁类/暴露类/注入方法）的 JAR 模组。
 ///
 /// 崩溃诊断点名了某个类（如 42.22 移除的 `zombie.util.list.PZArrayList`）时，

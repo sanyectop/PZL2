@@ -1,0 +1,1227 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<base href="/" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<meta name="color-scheme" content="dark" />
+<title>UP 推荐 — Plain Zomboid Launcher 2</title>
+<meta name="description" content="Plain Zomboid Launcher 2 UP 推荐：Project Zomboid 工具、B 站视频与创作者内容推荐。数据由 recommend.json 提供，手动更新。" />
+<meta name="referrer" content="no-referrer" />
+<link rel="icon" type="image/png" href="pzm-logo.png" />
+<link rel="apple-touch-icon" href="pzm-logo.png" />
+<script>
+  // 嵌入模式(?wall=true):隐藏顶栏 / 页脚,只渲染正文,供启动器内嵌展示。
+  (function () {
+    var wall = new URLSearchParams(location.search).get("wall");
+    if (wall !== "true" && wall !== "1") return;
+    document.documentElement.dataset.wall = "true";
+    // 嵌入模式下站内链接继续带上 wall=true，避免点完链接后顶栏 / 页脚又出现。
+    document.addEventListener("DOMContentLoaded", function () {
+      var links = document.querySelectorAll("a[href]");
+      for (var i = 0; i < links.length; i++) {
+        var raw = links[i].getAttribute("href");
+        if (!raw || raw.charAt(0) === "#" || /^[a-z][a-z\d+.-]*:/i.test(raw)) continue;
+        var url = new URL(raw, document.baseURI);
+        if (url.origin !== location.origin) continue;
+        if (!/(\.html|\/)$/i.test(url.pathname)) continue;
+        url.searchParams.set("wall", "true");
+        links[i].setAttribute("href", raw.split("#")[0].split("?")[0] + url.search + url.hash);
+      }
+    });
+  })();
+</script>
+<style>
+  :root {
+    --bg: #0a0a0a;
+    --surface: #121212;
+    --surface-hover: #181818;
+    --border: #232323;
+    --border-strong: #303030;
+    --text: #f2f2f2;
+    --text-dim: #9a9a9a;
+    --text-faint: #6e6e6e;
+    --ok: #3fb950;
+    --warn: #d29922;
+    --down: #e5534b;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html { background: var(--bg); scroll-behavior: smooth; scroll-padding-top: 72px; }
+  body {
+    min-height: 100vh;
+    background: var(--bg); color: var(--text);
+    font-family: "Segoe UI", "Microsoft YaHei", "PingFang SC", system-ui, sans-serif;
+    font-size: 14px; line-height: 1.6;
+    -webkit-font-smoothing: antialiased;
+  }
+  img { display: block; max-width: 100%; }
+  a { color: inherit; text-decoration: none; }
+  button { font: inherit; }
+  .wrap { width: 100%; max-width: 820px; margin: 0 auto; padding: 0 24px; }
+  a:focus-visible, button:focus-visible { outline: 2px solid var(--text); outline-offset: -2px; border-radius: 4px; }
+  i { font-style: normal; }
+
+  /* ---------- 顶栏 ---------- */
+  .topnav {
+    position: sticky; top: 0; z-index: 10;
+    background: var(--bg); border-bottom: 1px solid var(--border);
+  }
+  .topnav .wrap { max-width: 1000px; }
+  .nav-inner { display: flex; align-items: center; justify-content: space-between; gap: 16px; height: 60px; }
+  .nav-brand { display: flex; align-items: center; gap: 10px; font-weight: 600; font-size: 16px; letter-spacing: 0.04em; white-space: nowrap; }
+  .nav-brand img { width: 28px; height: 28px; border-radius: 8px; }
+  .nav-links { display: flex; align-items: center; gap: 22px; font-size: 13px; color: var(--text-dim); }
+  .nav-links a { white-space: nowrap; }
+  .nav-links a:hover { color: var(--text); }
+  .nav-links a.current { color: var(--text); font-weight: 600; }
+  .nav-status { display: inline-flex; align-items: center; gap: 6px; }
+  .nav-status-dot { width: 7px; height: 7px; flex: none; border-radius: 50%; background: var(--text-faint); }
+  .nav-status-dot[data-state="online"] { background: var(--ok); }
+  .nav-status-dot[data-state="degraded"] { background: var(--warn); }
+  .nav-status-dot[data-state="offline"] { background: var(--down); }
+  .nav-dl {
+    display: inline-flex; align-items: center; padding: 7px 18px; border-radius: 999px;
+    background: var(--text); color: #0a0a0a; font-weight: 600;
+  }
+  .nav-dl:hover { background: #ffffff; }
+
+  /* ---------- 页头 ---------- */
+  .rec-hero { padding: 64px 0 8px; }
+  .rec-eyebrow { color: var(--text-dim); font-size: 12.5px; letter-spacing: 0.04em; }
+  .rec-hero h1 { margin-top: 12px; font-size: clamp(28px, 4.4vw, 40px); font-weight: 700; letter-spacing: -0.02em; line-height: 1.2; }
+  .rec-sub { margin-top: 14px; max-width: 640px; color: var(--text-dim); font-size: 14.5px; line-height: 1.8; }
+  .rec-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 20px; }
+  .rec-updated { font-size: 12.5px; color: var(--text-faint); font-variant-numeric: tabular-nums; }
+  .rec-updated i { display: none; }
+  .chip { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--text-faint); }
+  .chip i { display: none; }
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+    padding: 7px 14px; border-radius: 8px; cursor: pointer;
+    font-size: 12.5px; font-weight: 500;
+    border: 1px solid var(--border); background: var(--surface); color: var(--text);
+  }
+  .btn:hover { background: var(--surface-hover); border-color: var(--border-strong); }
+  .btn:disabled { opacity: 0.5; cursor: default; }
+  .btn i { display: none; }
+
+  /* ---------- 区块 ---------- */
+  .rec-main { padding-bottom: 72px; }
+  .ads-section { margin-top: 28px; }
+  .section-head { display: flex; align-items: baseline; justify-content: space-between; gap: 14px; flex-wrap: wrap; margin-bottom: 14px; }
+  .section-head h2 { font-size: 16px; font-weight: 600; display: flex; align-items: center; gap: 8px; }
+  .section-head h2 i { display: none; }
+  .section-note { color: var(--text-dim); font-size: 12px; }
+
+  /* 推广位：16:9，桌面端最多并排两张，窄屏单列 */
+  .ad-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 373px)); gap: 14px; justify-content: start; }
+  .ad-card {
+    position: relative; overflow: hidden;
+    display: flex; flex-direction: column; justify-content: space-between; gap: 18px;
+    aspect-ratio: 16 / 9; min-height: 0; max-width: 373px; width: 100%;
+    justify-self: start; padding: 20px;
+    border: 1px solid var(--border-strong);
+    border-radius: 12px; color: #fff;
+    background-color: #181818;
+    background-size: cover; background-position: center;
+    isolation: isolate;
+  }
+  .ad-card::after {
+    content: ""; position: absolute; inset: 0; z-index: -1;
+    background: rgba(10, 10, 10, 0.55);
+  }
+  .ad-card.is-image { padding: 0; }
+  .ad-card.is-image::after { display: none; }
+  .ad-card-cover { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .ad-card:not(.is-image) .ad-card-cover { display: none; }
+  .ad-card.is-image .ad-top { position: absolute; z-index: 1; top: 11px; left: 11px; right: 11px; align-items: flex-start; }
+  .ad-card.is-image .ad-body { display: none; }
+  .ad-card:hover { border-color: #4a4a4a; }
+  .ad-card[data-accent] { background-image: none; }
+  .ad-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+  .ad-top > i { display: none; }
+  .ad-badges { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; min-width: 0; }
+  .ad-badge {
+    display: inline-flex; align-items: center; gap: 6px; white-space: nowrap;
+    padding: 3px 8px; border-radius: 4px;
+    background: rgba(10, 10, 10, 0.72); border: 1px solid rgba(255, 255, 255, 0.16);
+    color: #f2f2f2; font-size: 11px; font-weight: 600; letter-spacing: 0.02em;
+  }
+  .ad-badge i { display: none; }
+  .ad-card h3 { font-size: 17px; font-weight: 600; line-height: 1.35; }
+  .ad-card p { font-size: 12.5px; color: rgba(255, 255, 255, 0.78); margin-top: 6px; }
+  .ad-tag {
+    display: inline-flex; align-items: center; white-space: nowrap;
+    padding: 3px 8px; border-radius: 4px;
+    border: 1px solid rgba(255, 255, 255, 0.16); background: rgba(10, 10, 10, 0.72);
+    color: #e6e6e6; font-size: 11px; line-height: 1.5;
+  }
+
+  /* ---------- 推广配置选择弹窗 ---------- */
+  html.cc-lock, html.cc-lock body { overflow: hidden; }
+  .cc-modal {
+    position: fixed; inset: 0; z-index: 100;
+    display: flex; padding: 20px; overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  .cc-modal[hidden] { display: none; }
+  .cc-backdrop { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.72); }
+  .cc-dialog {
+    position: relative; z-index: 1; margin: auto;
+    width: min(560px, 100%); max-height: none;
+    padding: 20px; border-radius: 14px;
+    background: var(--surface); color: var(--text);
+    border: 1px solid var(--border-strong);
+    box-shadow: 0 24px 70px rgba(0, 0, 0, 0.55);
+    text-align: left;
+  }
+  .cc-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .cc-brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
+  .cc-brand svg { width: 30px; height: 30px; flex: 0 0 auto; }
+  .cc-brand-name { color: var(--text); font-size: 12px; font-weight: 600; letter-spacing: 0.14em; }
+  .cc-brand-tag {
+    margin-left: 2px; padding: 1px 6px; border-radius: 4px;
+    border: 1px solid var(--border-strong);
+    color: var(--text-dim); font-family: Consolas, monospace;
+    font-size: 10px; font-weight: 600; letter-spacing: 0.08em;
+  }
+  .cc-close {
+    flex: 0 0 auto; width: 30px; height: 30px; border-radius: 8px;
+    border: 1px solid var(--border); background: transparent;
+    color: var(--text-dim); cursor: pointer; font-size: 17px; line-height: 1;
+  }
+  .cc-close:hover { color: var(--text); border-color: var(--border-strong); }
+  .cc-dialog h3 { margin-top: 16px; color: var(--text); font-size: 18px; font-weight: 600; line-height: 1.35; }
+  .cc-sub { margin-top: 6px; color: var(--text-dim); font-size: 12.5px; line-height: 1.7; }
+  .cc-region {
+    display: inline-flex; align-items: center; gap: 6px;
+    margin-top: 12px; padding: 4px 8px; border-radius: 6px;
+    border: 1px solid var(--border);
+    color: var(--text-dim); font-size: 12px;
+  }
+  .cc-region i { display: none; }
+  .cc-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 14px; }
+  .cc-option {
+    position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: 2px;
+    padding: 11px 12px; text-align: left; color: inherit; cursor: pointer;
+    border-radius: 10px; border: 1px solid var(--border);
+    background: var(--bg);
+  }
+  .cc-option:hover { border-color: var(--border-strong); background: var(--surface-hover); }
+  .cc-option[aria-checked="true"] { border-color: var(--text); background: var(--surface-hover); }
+  .cc-option-top { display: flex; align-items: center; gap: 8px; width: 100%; }
+  .cc-option-name { color: var(--text); font-size: 15px; font-weight: 600; letter-spacing: 0.01em; }
+  .cc-option-badge {
+    margin-left: auto; padding: 1px 6px; border-radius: 4px;
+    background: var(--text); color: #0a0a0a; font-size: 10px; font-weight: 700;
+  }
+  .cc-option-check {
+    width: 14px; height: 14px; margin-left: auto; flex: 0 0 auto; border-radius: 50%;
+    border: 1px solid var(--border-strong);
+  }
+  .cc-option-badge + .cc-option-check { margin-left: 0; }
+  .cc-option[aria-checked="true"] .cc-option-check {
+    border-color: var(--text);
+    background: radial-gradient(circle at center, var(--text) 0 42%, transparent 46%);
+  }
+  .cc-option-players { margin-top: 2px; color: var(--text); font-size: 12px; font-weight: 600; }
+  .cc-option-spec { color: var(--text-dim); font-size: 12px; }
+  .cc-option-note { color: var(--text-faint); font-size: 11.5px; }
+  .cc-note { margin-top: 12px; color: var(--text-faint); font-size: 11.5px; line-height: 1.6; }
+  .cc-actions { display: flex; gap: 10px; margin-top: 16px; }
+  .cc-btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+    height: 38px; padding: 0 16px; border-radius: 8px;
+    font-size: 13px; font-weight: 600; cursor: pointer;
+    border: 1px solid transparent;
+  }
+  .cc-btn i { display: none; }
+  .cc-btn-ghost { border-color: var(--border); background: transparent; color: var(--text-dim); }
+  .cc-btn-ghost:hover { border-color: var(--border-strong); color: var(--text); }
+  .cc-btn-primary { flex: 1; background: var(--text); color: #0a0a0a; }
+  .cc-btn-primary:hover { background: #ffffff; }
+  .cc-btn-primary small {
+    padding: 1px 6px; border-radius: 4px; background: rgba(10, 10, 10, 0.12);
+    font-size: 11px; font-weight: 600;
+  }
+  @media (max-width: 560px) {
+    .cc-modal { padding: 12px; }
+    .cc-dialog { padding: 16px 14px 14px; }
+    .cc-options { gap: 8px; }
+    .cc-option { padding: 10px 11px; }
+  }
+  @media (max-width: 359px) {
+    .cc-options { grid-template-columns: 1fr; }
+    .cc-actions { flex-direction: column-reverse; }
+    .cc-btn { width: 100%; }
+  }
+
+  /* ---------- 推荐分组 ---------- */
+  .rec-section { margin-top: 40px; }
+  .rec-section .section-sub { color: var(--text-dim); font-size: 12.5px; margin-top: -6px; margin-bottom: 14px; }
+  .section-tools { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  .rec-nav { display: flex; gap: 6px; }
+  .rec-nav[hidden] { display: none !important; }
+  .rec-nav-btn {
+    width: 28px; height: 28px; display: inline-flex; align-items: center; justify-content: center;
+    border: 1px solid var(--border); border-radius: 7px;
+    background: var(--surface); color: var(--text-dim); cursor: pointer;
+    font-size: 15px; line-height: 1;
+  }
+  .rec-nav-btn:hover { color: var(--text); border-color: var(--border-strong); background: var(--surface-hover); }
+  .rec-carousel { position: relative; margin: 0 -2px; }
+  .rec-track {
+    display: flex; gap: 14px;
+    margin: -2px; padding: 2px;
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    scroll-behavior: smooth;
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+  }
+  .rec-track::-webkit-scrollbar { display: none; }
+  .rec-card {
+    position: relative;
+    flex: 0 0 calc((100% - 14px) / 2);
+    aspect-ratio: 16 / 9;
+    border: 1px solid var(--border); border-radius: 12px;
+    overflow: hidden;
+    background-color: var(--surface);
+    background-position: center;
+    background-size: cover;
+    color: #fff;
+    scroll-snap-align: start;
+    isolation: isolate;
+  }
+  .rec-card::after {
+    content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+    background: linear-gradient(180deg, rgba(0, 0, 0, 0.05) 0%, rgba(0, 0, 0, 0.5) 55%, rgba(0, 0, 0, 0.88) 100%);
+  }
+  .rec-card[data-kind] { background-image: none; background-color: #181818; }
+  .rec-card:hover { border-color: var(--border-strong); }
+  .rec-card-inner {
+    position: absolute; inset: 0;
+    display: flex; flex-direction: column; justify-content: space-between; gap: 10px;
+    padding: 14px 16px;
+  }
+  .rec-card-cover {
+    position: absolute; inset: 0; z-index: -2;
+    width: 100%; height: 100%;
+    object-fit: cover;
+  }
+  .rec-cover-badges { display: flex; justify-content: space-between; gap: 8px; }
+  .rec-kind {
+    display: inline-flex; align-items: center; gap: 5px;
+    padding: 3px 8px; border-radius: 4px;
+    background: rgba(10, 10, 10, 0.72); border: 1px solid rgba(255, 255, 255, 0.14);
+    color: #f2f2f2; font-size: 11px; font-weight: 600;
+  }
+  .rec-kind i { display: none; }
+  .rec-badge {
+    display: inline-flex; align-items: center;
+    padding: 3px 8px; border-radius: 4px;
+    background: rgba(10, 10, 10, 0.72); border: 1px solid rgba(255, 255, 255, 0.14);
+    color: #f2f2f2; font-size: 11px; font-weight: 600;
+  }
+  .rec-body { display: flex; flex-direction: column; gap: 6px; min-height: 0; }
+  .rec-title {
+    position: relative;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    font-size: 16px;
+    font-weight: 600;
+    line-height: 1.3;
+  }
+  .rec-title > span { display: inline-block; white-space: nowrap; }
+  .rec-title.is-marquee > span { animation: none; }
+  .rec-desc {
+    color: rgba(255, 255, 255, 0.78); font-size: 12px; line-height: 1.5;
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+  }
+  .rec-tags { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 2px; }
+  .rec-tag {
+    font-size: 11px; color: #e6e6e6; background: rgba(10, 10, 10, 0.6);
+    border: 1px solid rgba(255, 255, 255, 0.14); border-radius: 4px; padding: 1px 7px;
+  }
+  .rec-foot {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    margin-top: 2px; color: rgba(255, 255, 255, 0.7); font-size: 11.5px;
+  }
+  .rec-foot .go { color: #fff; font-weight: 600; display: inline-flex; align-items: center; gap: 5px; }
+  .rec-foot .go i { display: none; }
+
+  /* ---------- Loading / error / empty ---------- */
+  .rec-state { margin-top: 24px; }
+  .rec-skeleton-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 14px; }
+  .rec-skeleton {
+    height: 230px; border-radius: 12px;
+    border: 1px solid var(--border); background: var(--surface);
+  }
+  .rec-error {
+    display: flex; flex-direction: column; align-items: flex-start; gap: 12px;
+    padding: 20px; border-radius: 12px;
+    border: 1px solid var(--border); background: var(--surface);
+  }
+  .rec-error strong { color: var(--down); font-weight: 600; }
+  .rec-error p { color: var(--text-dim); font-size: 13px; word-break: break-word; }
+
+  /* 推荐底线 */
+  .rec-principles {
+    margin-top: 40px;
+    padding: 18px 20px;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background: var(--surface);
+  }
+  .rec-principles h2 { display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 600; }
+  .rec-principles h2 i { display: none; }
+  .rec-principles-sub { margin-top: 4px; color: var(--text-dim); font-size: 12.5px; }
+  .principle-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+    gap: 16px;
+    margin-top: 16px;
+  }
+  .principle { display: flex; align-items: flex-start; gap: 10px; }
+  .principle .mark {
+    flex: 0 0 auto;
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 18px; height: 18px; border-radius: 50%;
+    border: 1px solid var(--border-strong); color: var(--text-dim);
+    font-size: 10px; font-weight: 700;
+  }
+  .principle strong { display: block; font-size: 13px; color: var(--text); font-weight: 600; }
+  .principle p { margin-top: 2px; color: var(--text-dim); font-size: 12.5px; line-height: 1.6; }
+  .rec-principles .promise {
+    margin-top: 14px; padding-top: 12px;
+    border-top: 1px solid var(--border);
+    color: var(--text-dim); font-size: 12.5px;
+  }
+  .rec-disclosure { margin-top: 36px; color: var(--text-faint); font-size: 12px; text-align: center; }
+
+  /* ---------- 页脚 ---------- */
+  footer { margin-top: 64px; border-top: 1px solid var(--border); padding: 24px 0 40px; text-align: center; color: var(--text-faint); font-size: 12px; }
+  footer .wrap { max-width: 820px; }
+  footer .links { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 18px; margin-bottom: 12px; color: var(--text-dim); }
+  footer .links a:hover { color: var(--text); }
+
+  /* ---------- 微交互：只动 transform / opacity / 颜色，控制在 200ms 左右 ---------- */
+  .nav-links a { transition: color 0.18s ease; }
+  .nav-links a:not(.nav-dl):not(.nav-status) { position: relative; }
+  .nav-links a:not(.nav-dl):not(.nav-status)::after {
+    content: ""; position: absolute; left: 0; right: 0; bottom: -4px; height: 1px;
+    background: currentColor; transform: scaleX(0); transform-origin: left center;
+    transition: transform 0.18s ease;
+  }
+  .nav-links a:not(.nav-dl):not(.nav-status):hover::after,
+  .nav-links a:not(.nav-dl):not(.nav-status):focus-visible::after { transform: scaleX(1); }
+  .nav-dl { transition: background-color 0.18s ease, transform 0.18s ease; }
+  .nav-dl:active { transform: scale(0.96); }
+
+  .btn { transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, transform 0.12s ease; }
+  .btn:active { transform: scale(0.97); }
+  .rec-nav-btn { transition: color 0.15s ease, border-color 0.15s ease, background-color 0.15s ease, transform 0.12s ease; }
+  .rec-nav-btn:active { transform: scale(0.9); }
+
+  .rec-card { transition: border-color 0.2s ease, transform 0.2s ease; }
+  .rec-card-cover { transition: transform 0.35s ease; }
+  .ad-card { transition: border-color 0.2s ease, transform 0.2s ease; }
+  .ad-card-cover { transition: transform 0.35s ease; }
+  .rec-foot .go { transition: transform 0.18s ease; }
+
+  .cc-option { transition: border-color 0.15s ease, background-color 0.15s ease, transform 0.12s ease; }
+  .cc-option:active { transform: scale(0.99); }
+  .cc-close { transition: color 0.15s ease, border-color 0.15s ease, transform 0.12s ease; }
+  .cc-close:active { transform: scale(0.92); }
+  .cc-btn { transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, transform 0.12s ease; }
+  .cc-btn:active { transform: scale(0.97); }
+  .cc-modal:not([hidden]) .cc-backdrop { animation: fade-in 0.18s ease-out; }
+  .cc-modal:not([hidden]) .cc-dialog { animation: dialog-in 0.2s ease-out; }
+  @keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
+  @keyframes dialog-in {
+    from { opacity: 0; transform: translateY(8px) scale(0.985); }
+    to { opacity: 1; transform: translateY(0) scale(1); }
+  }
+
+  .rec-skeleton {
+    background-image: linear-gradient(90deg, var(--surface) 0%, #1b1b1b 50%, var(--surface) 100%);
+    background-size: 220% 100%;
+    animation: skeleton-sweep 1.5s linear infinite;
+  }
+  @keyframes skeleton-sweep { from { background-position: 120% 0; } to { background-position: -120% 0; } }
+
+  footer .links a { transition: color 0.15s ease; }
+
+  @media (hover: hover) and (pointer: fine) {
+    .nav-dl:hover { transform: translateY(-1px); }
+    .btn:not(:disabled):hover { transform: translateY(-1px); }
+    .rec-card:hover { transform: translateY(-2px); }
+    .rec-card:hover .rec-card-cover { transform: scale(1.04); }
+    .rec-card:hover .rec-foot .go { transform: translateX(2px); }
+    .ad-card:hover { transform: translateY(-2px); }
+    .ad-card:hover .ad-card-cover { transform: scale(1.03); }
+    .cc-option:hover { transform: translateY(-1px); }
+  }
+
+  @media (max-width: 860px) {
+    .nav-links { gap: 16px; }
+    .nav-links a.secondary { display: none; }
+  }
+  @media (max-width: 820px) {
+    .rec-hero { padding: 48px 0 8px; }
+    .ad-grid, .rec-skeleton-grid { grid-template-columns: 1fr; }
+  }
+  @media (max-width: 680px) {
+    .rec-card { flex-basis: 100%; }
+  }
+  @media (max-width: 640px) {
+    .wrap { padding: 0 16px; }
+    .nav-inner { gap: 10px; }
+    .nav-brand { gap: 8px; font-size: 12.5px; letter-spacing: 0; }
+    .nav-brand img { width: 24px; height: 24px; border-radius: 7px; }
+    .nav-links { gap: 12px; }
+    .nav-links a.current { display: none; }
+    .nav-dl { padding: 6px 14px; }
+    .nav-status-text { display: none; }
+    .rec-hero { padding-top: 40px; }
+    footer { margin-top: 48px; }
+  }
+  @media (max-width: 380px) {
+    .nav-links a[title="GitHub"] { display: none; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    html { scroll-behavior: auto; }
+    *, *::before, *::after { animation: none !important; transition: none !important; }
+  }
+
+  /* ---------- wall=true 嵌入模式 ---------- */
+  html[data-wall="true"] .topnav,
+  html[data-wall="true"] footer { display: none !important; }
+  html[data-wall="true"] .rec-hero { padding-top: 28px; }
+  html[data-wall="true"] .rec-main { padding-bottom: 28px; }
+  html[data-wall="true"] .rec-sub { max-width: none; }
+  html[data-wall="true"] { scroll-padding-top: 24px; }
+</style>
+</head>
+<body>
+
+<nav class="topnav">
+  <div class="wrap nav-inner">
+    <a class="nav-brand" href="index.html"><img src="pzm-logo.png" alt="" width="28" height="28" />Plain Zomboid Launcher 2</a>
+    <div class="nav-links">
+      <a class="secondary" href="index.html#screenshots">界面</a>
+      <a class="secondary" href="index.html#features">功能</a>
+      <a class="secondary" href="index.html#community">口碑</a>
+      <a class="secondary" href="docs.html">文档</a>
+      <a class="current" href="/recommend/" aria-current="page">UP 推荐</a>
+      <a href="https://github.com/sanyectop/PZL2" target="_blank" rel="noopener" title="GitHub">GitHub</a>
+      <a class="nav-status" href="https://pzmlan.sanyec.top/" id="relayStatus" target="_blank" rel="noopener" title="Steam 资源加速站 · 检测中" aria-label="Steam 资源加速站，正在检测状态，点击打开">
+        <span class="nav-status-dot" data-state="checking" aria-hidden="true"></span>
+        <span class="nav-status-text">Steam 加速站</span>
+      </a>
+      <a class="nav-dl" href="index.html#downloads">下载</a>
+    </div>
+  </div>
+</nav>
+
+<header class="rec-hero">
+  <div class="wrap">
+    <p class="rec-eyebrow">UP 推荐</p>
+    <h1>工具 · 视频 · 创作者</h1>
+    <p class="rec-sub" id="recSubtitle">工具、教程与创作者内容。广告位用于支持启动器持续维护，内容由叁葉手动更新。</p>
+    <div class="rec-meta">
+      <span class="rec-updated" id="recUpdated">数据加载中…</span>
+      <button class="btn" id="recRefresh" type="button">刷新数据</button>
+    </div>
+  </div>
+</header>
+
+<main class="wrap rec-main">
+  <section class="ads-section" id="adsSection" hidden>
+    <div class="section-head">
+      <h2><i class="fa-solid fa-rectangle-ad"></i> 推广位</h2>
+      <span class="section-note">广告 / 推广 · 点击将离开本站</span>
+    </div>
+    <div class="ad-grid" id="adGrid"></div>
+  </section>
+
+  <div class="rec-state" id="recState" aria-live="polite">
+    <div class="rec-skeleton-grid" id="recSkeleton">
+      <div class="rec-skeleton"></div>
+      <div class="rec-skeleton"></div>
+      <div class="rec-skeleton"></div>
+    </div>
+  </div>
+
+  <div id="recGroups"></div>
+
+  <section class="rec-principles" aria-labelledby="recPrinciplesTitle">
+    <h2 id="recPrinciplesTitle"><i class="fa-solid fa-shield-halved"></i> 推荐底线</h2>
+    <p class="rec-principles-sub">UP 推荐里的广告位遵守以下承诺：</p>
+    <div class="principle-grid">
+      <div class="principle">
+        <span class="mark">✓</span>
+        <div>
+          <strong>广告不写进应用本体</strong>
+          <p>广告只出现在 UP 推荐页，不写进启动器主界面，也不注入游戏。</p>
+        </div>
+      </div>
+      <div class="principle">
+        <span class="mark">✓</span>
+        <div>
+          <strong>不干扰正常使用</strong>
+          <p>不遮挡、不拦截、不改启动流程，关掉页面就没有广告。</p>
+        </div>
+      </div>
+      <div class="principle">
+        <span class="mark">✓</span>
+        <div>
+          <strong>拒绝弹窗与牛皮癣</strong>
+          <p>永远不做弹窗、开屏、悬浮窗或倒计时关闭式广告。</p>
+        </div>
+      </div>
+      <div class="principle">
+        <span class="mark">✓</span>
+        <div>
+          <strong>推广明确标注</strong>
+          <p>推广始终标「广告 / 合作」，与手动整理的内容分开。</p>
+        </div>
+      </div>
+    </div>
+    <p class="promise">不点广告也完全不影响使用；关掉 UP 推荐页就没有任何广告。</p>
+  </section>
+
+  <p class="rec-disclosure">推荐与广告内容由站点维护者手动整理，不代表 Project Zomboid 或 The Indie Stone 的官方立场。链接均在新标签页打开。</p>
+</main>
+
+<footer>
+  <div class="wrap">
+    <div class="links">
+      <a href="index.html">首页</a>
+      <a href="docs.html">文档</a>
+      <a href="/recommend/">UP 推荐</a>
+      <a href="https://github.com/sanyectop/PZL2" target="_blank" rel="noopener">GitHub 仓库</a>
+      <a href="https://ifdian.net/a/sanyee" target="_blank" rel="noopener">爱发电 · 支持作者</a>
+      <a href="policy.html">隐私协议</a>
+    </div>
+    <p>Plain Zomboid Launcher 2 © 2026 叁葉 · 本工具为社区作品,与 Project Zomboid 及 The Indie Stone 无官方关联。</p>
+  </div>
+</footer>
+
+<script>
+  /** 推广卡片的封面状态（深色图优先 / 浅色图 / 加载失败的图）。 */
+  const adCovers = [];
+
+  /* ---------- 推荐数据 ---------- */
+  const KIND_META = {
+    github: { label: "GitHub", icon: "fa-brands fa-github" },
+    bilibili: { label: "B 站", icon: "fa-brands fa-bilibili" },
+    video: { label: "视频", icon: "fa-solid fa-circle-play" },
+    web: { label: "链接", icon: "fa-solid fa-arrow-up-right-from-square" },
+  };
+  const ACCENTS = ["blue", "violet", "cyan", "orange", "green"];
+  const state = { feed: null, loading: false, error: "" };
+
+  const $ = (id) => document.getElementById(id);
+  const textOf = (value, fallback = "") =>
+    typeof value === "string" && value.trim() ? value.trim() : fallback;
+  const safeUrl = (value) => {
+    if (typeof value !== "string") return null;
+    const trimmed = value.trim();
+    return /^https?:\/\//i.test(trimmed) ? trimmed : null;
+  };
+  /** 图片允许相对站点根目录的路径（如 ads/0play.jpg），解析成绝对地址。 */
+  const imageUrl = (value) => {
+    if (typeof value !== "string") return null;
+    const trimmed = value.trim();
+    if (!trimmed) return null;
+    if (/^https?:\/\//i.test(trimmed)) return trimmed;
+    if (trimmed.startsWith("//") || trimmed.startsWith("data:") || trimmed.includes(":")) {
+      return null;
+    }
+    try {
+      return new URL(trimmed, document.baseURI).href;
+    } catch {
+      return null;
+    }
+  };
+  const el = (tag, className, text) => {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text) node.textContent = text;
+    return node;
+  };
+
+  /** 站点固定深色主题：优先 imageDark，没有或加载失败时回退到 image；
+   *  两张都不可用就退回纯色卡片 + 标题简介。 */
+  function pickAdCover(entry) {
+    const { light, dark, failed } = entry;
+    const usable = (src) => Boolean(src) && !failed.has(src);
+    return [dark, light].find(usable) ?? null;
+  }
+
+  function syncAdCovers() {
+    adCovers.forEach((entry) => {
+      const { card, cover } = entry;
+      const src = pickAdCover(entry);
+      if (!src) {
+        card.classList.remove("is-image");
+        cover.removeAttribute("src");
+        return;
+      }
+      card.classList.add("is-image");
+      if (cover.getAttribute("src") !== src) cover.src = src;
+    });
+  }
+
+  /* ---------- 推广配置选择弹窗 ----------
+   *  带 configSelector 的广告点击卡片不直接跳转，先弹出配置选择框；确认后在新标签页打开 ad.url（专属链接）。
+   *  纯静态 DOM 实现、不用 backdrop-filter（WebView2 内嵌 iframe 重采样会闪白块），窄窗口自动改单列。 */
+  const CONFIG_STORAGE_PREFIX = "pzm-ad-config:";
+  const CC_LOGO_SVG = '<svg viewBox="0 0 64 64" fill="none" aria-hidden="true"><rect width="64" height="64" rx="16" fill="#0A0E12"/><rect x="1.25" y="1.25" width="61.5" height="61.5" rx="14.75" stroke="#B7E8A3" stroke-opacity="0.45" stroke-width="1.5"/><g transform="translate(32 32) scale(0.82) translate(-32 -32)"><path d="M 49.32 24.57 A 21.5 21.5 0 1 1 39.43 14.68 L 34.55 18.14 A 16.5 16.5 0 1 0 45.86 29.45 Z" fill="#FFFFFF"/><path d="M 55.5 8.5 L 20.5 31 L 31.5 32.5 L 33 43.5 Z" fill="#B7E8A3"/><circle cx="23.5" cy="40.5" r="3.4" fill="#FFFFFF"/></g></svg>';
+  const configState = { ad: null, optionId: null, opener: null, modal: null };
+
+  /** 广告是否需要先弹配置选择框（configSelector.options 非空才生效）。 */
+  function adConfigSelector(ad) {
+    const cfg = ad && typeof ad.configSelector === "object" ? ad.configSelector : null;
+    const options = cfg && Array.isArray(cfg.options) ? cfg.options.filter((opt) => textOf(opt?.id) && textOf(opt?.name)) : [];
+    return options.length ? { ...cfg, options } : null;
+  }
+
+  function ensureConfigModal() {
+    if (configState.modal) return configState.modal;
+    const root = el("div", "cc-modal");
+    root.id = "ccModal";
+    root.hidden = true;
+    root.setAttribute("role", "dialog");
+    root.setAttribute("aria-modal", "true");
+    root.setAttribute("aria-labelledby", "ccTitle");
+
+    const backdrop = el("div", "cc-backdrop");
+    const dialog = el("div", "cc-dialog");
+
+    const head = el("div", "cc-head");
+    const brand = el("div", "cc-brand");
+    const logo = el("span");
+    logo.innerHTML = CC_LOGO_SVG;
+    brand.append(logo, el("span", "cc-brand-name", "COOPRANK"), el("span", "cc-brand-tag", "CLOUD"));
+    const closeBtn = el("button", "cc-close", "×");
+    closeBtn.type = "button";
+    closeBtn.setAttribute("aria-label", "关闭");
+    closeBtn.setAttribute("data-cc-close", "");
+    head.append(brand, closeBtn);
+
+    const title = el("h3", "", "选择开服配置");
+    title.id = "ccTitle";
+    const sub = el("p", "cc-sub");
+    const region = el("div", "cc-region");
+    const regionText = el("span");
+    const regionIcon = document.createElement("i");
+    regionIcon.className = "fa-solid fa-location-dot";
+    region.append(regionIcon, regionText);
+    const options = el("div", "cc-options");
+    options.setAttribute("role", "radiogroup");
+    options.setAttribute("aria-labelledby", "ccTitle");
+    const note = el("p", "cc-note");
+
+    const actions = el("div", "cc-actions");
+    const cancelBtn = el("button", "cc-btn cc-btn-ghost", "取消");
+    cancelBtn.type = "button";
+    cancelBtn.setAttribute("data-cc-close", "");
+    const confirmBtn = el("button", "cc-btn cc-btn-primary");
+    confirmBtn.type = "button";
+    const confirmText = el("span");
+    const confirmPick = el("small");
+    const arrow = document.createElement("i");
+    arrow.className = "fa-solid fa-arrow-right";
+    confirmBtn.append(confirmText, confirmPick, arrow);
+    actions.append(cancelBtn, confirmBtn);
+
+    dialog.append(head, title, sub, region, options, note, actions);
+    root.append(backdrop, dialog);
+    document.body.append(root);
+
+    root.addEventListener("click", (event) => {
+      if (event.target === root || event.target.closest("[data-cc-close]")) closeConfigModal();
+    });
+    confirmBtn.addEventListener("click", () => {
+      const ad = configState.ad;
+      if (!ad) return;
+      const url = safeUrl(ad.url);
+      if (!url) return;
+      // 用户手势内同步开新标签页；被拦截（或 WebView 不支持 window.open）时退回当前页跳转。
+      const opened = window.open(url, "_blank");
+      if (opened) {
+        try { opened.opener = null; } catch {}
+      } else {
+        window.location.href = url;
+      }
+      closeConfigModal();
+    });
+    document.addEventListener("keydown", (event) => {
+      if (root.hidden) return;
+      if (event.key === "Escape") {
+        event.preventDefault();
+        closeConfigModal();
+        return;
+      }
+      if (event.key === "Tab") {
+        const focusables = Array.from(dialog.querySelectorAll("button:not([disabled])"));
+        if (!focusables.length) return;
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        if (event.shiftKey && document.activeElement === first) {
+          event.preventDefault();
+          last.focus();
+        } else if (!event.shiftKey && document.activeElement === last) {
+          event.preventDefault();
+          first.focus();
+        }
+      }
+    });
+
+    configState.modal = { root, dialog, title, sub, region, regionText, options, note, confirmText, confirmPick, closeBtn };
+    return configState.modal;
+  }
+
+  function markConfigOption(optionId, persist) {
+    const modal = configState.modal;
+    if (!modal) return;
+    const buttons = Array.from(modal.options.querySelectorAll(".cc-option"));
+    buttons.forEach((btn) => {
+      const active = btn.dataset.optionId === optionId;
+      btn.setAttribute("aria-checked", active ? "true" : "false");
+      btn.tabIndex = active ? 0 : -1;
+      if (active) modal.confirmPick.textContent = btn.dataset.optionName || "";
+    });
+    configState.optionId = optionId;
+    if (persist && configState.ad) {
+      try { localStorage.setItem(CONFIG_STORAGE_PREFIX + textOf(configState.ad.id, "cooprank"), optionId); } catch {}
+    }
+  }
+
+  function openConfigModal(ad) {
+    const cfg = adConfigSelector(ad);
+    if (!cfg) return;
+    const modal = ensureConfigModal();
+    configState.ad = ad;
+    configState.opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    modal.title.textContent = textOf(cfg.title, "选择开服配置");
+    modal.sub.textContent = textOf(cfg.subtitle);
+    modal.sub.hidden = !textOf(cfg.subtitle);
+    modal.region.hidden = !textOf(cfg.region);
+    modal.regionText.textContent = textOf(cfg.region);
+    modal.note.textContent = textOf(cfg.note);
+    modal.note.hidden = !textOf(cfg.note);
+    modal.confirmText.textContent = textOf(cfg.confirm, "前往 CoopRank");
+    modal.options.textContent = "";
+
+    let saved = null;
+    try { saved = localStorage.getItem(CONFIG_STORAGE_PREFIX + textOf(ad.id, "cooprank")); } catch {}
+    const initial = cfg.options.find((opt) => opt.id === saved) || cfg.options.find((opt) => opt.default) || cfg.options[0];
+
+    cfg.options.forEach((opt) => {
+      const btn = el("button", "cc-option");
+      btn.type = "button";
+      btn.setAttribute("role", "radio");
+      btn.dataset.optionId = opt.id;
+      btn.dataset.optionName = textOf(opt.name);
+      const top = el("span", "cc-option-top");
+      top.append(el("span", "cc-option-name", textOf(opt.name)));
+      if (textOf(opt.badge)) top.append(el("span", "cc-option-badge", textOf(opt.badge)));
+      top.append(el("span", "cc-option-check"));
+      btn.append(top);
+      if (textOf(opt.players)) btn.append(el("span", "cc-option-players", textOf(opt.players)));
+      if (textOf(opt.spec)) btn.append(el("span", "cc-option-spec", textOf(opt.spec)));
+      if (textOf(opt.note)) btn.append(el("span", "cc-option-note", textOf(opt.note)));
+      btn.addEventListener("click", () => markConfigOption(opt.id, true));
+      btn.addEventListener("keydown", (event) => {
+        const dirs = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 };
+        if (!(event.key in dirs)) return;
+        event.preventDefault();
+        const list = Array.from(modal.options.querySelectorAll(".cc-option"));
+        const next = list[(list.indexOf(btn) + dirs[event.key] + list.length) % list.length];
+        if (next) {
+          next.focus();
+          markConfigOption(next.dataset.optionId, true);
+        }
+      });
+      modal.options.append(btn);
+    });
+    markConfigOption(initial.id, false);
+
+    modal.root.hidden = false;
+    document.documentElement.classList.add("cc-lock");
+    const focusTarget = modal.options.querySelector('.cc-option[aria-checked="true"]') || modal.closeBtn;
+    window.requestAnimationFrame(() => focusTarget.focus());
+  }
+
+  function closeConfigModal(restoreFocus = true) {
+    const modal = configState.modal;
+    if (!modal || modal.root.hidden) return;
+    modal.root.hidden = true;
+    document.documentElement.classList.remove("cc-lock");
+    const opener = configState.opener;
+    configState.ad = null;
+    configState.opener = null;
+    if (restoreFocus && opener && document.contains(opener)) opener.focus();
+  }
+
+  function renderAds(ads) {
+    closeConfigModal(false);
+    const section = $("adsSection");
+    const grid = $("adGrid");
+    grid.textContent = "";
+    adCovers.length = 0;
+    const valid = (Array.isArray(ads) ? ads : []).filter((ad) => textOf(ad?.title) && safeUrl(ad?.url));
+    if (!valid.length) {
+      section.hidden = true;
+      return;
+    }
+    section.hidden = false;
+    valid.forEach((ad, index) => {
+      const config = adConfigSelector(ad);
+      const card = el("a", "ad-card");
+      card.href = safeUrl(ad.url);
+      card.target = "_blank";
+      card.rel = "noopener";
+      card.setAttribute("aria-label", `${textOf(ad.badge, "广告")}：${textOf(ad.title)}${config ? "（点击选择配置）" : ""}`);
+      card.title = config ? `${textOf(ad.title)} · 点击选择开服配置` : (textOf(ad.description) || textOf(ad.title));
+      card.dataset.accent = ACCENTS.includes(ad.accent) ? ad.accent : ACCENTS[index % ACCENTS.length];
+      if (config) {
+        // 修饰键/中键点击保留原生行为（新标签页直达专属链接）；普通点击先弹配置选择框。
+        card.dataset.config = "true";
+        card.addEventListener("click", (event) => {
+          if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
+          event.preventDefault();
+          openConfigModal(ad);
+        });
+      }
+      const light = imageUrl(ad.image);
+      const dark = imageUrl(ad.imageDark);
+      if (light || dark) {
+        const cover = document.createElement("img");
+        cover.className = "ad-card-cover";
+        cover.alt = "";
+        cover.referrerPolicy = "no-referrer";
+        const entry = { card, cover, light, dark, failed: new Set() };
+        // 单张加载失败只淘汰那一张，另一张（或渐变 + 标题/简介）继续兜底。
+        cover.addEventListener("error", () => {
+          const failedSrc = cover.getAttribute("src");
+          if (failedSrc) entry.failed.add(failedSrc);
+          syncAdCovers();
+        });
+        card.append(cover);
+        adCovers.push(entry);
+        // 预加载另一主题的图，切换主题时即时生效。
+        if (light && dark && light !== dark) {
+          const preload = new Image();
+          preload.src = dark === pickAdCover(entry) ? light : dark;
+        }
+      }
+      const top = el("div", "ad-top");
+      const badges = el("div", "ad-badges");
+      const badge = el("span", "ad-badge");
+      badge.innerHTML = '<i class="fa-solid fa-bullhorn"></i>';
+      badge.append(document.createTextNode(textOf(ad.badge, "广告")));
+      badges.append(badge);
+      // 标签接在角标右侧同一行（沿用角标/标签同一套胶囊样式，不遮挡宣传图下方文案）。
+      const adTags = (Array.isArray(ad.tags) ? ad.tags : []).map((tag) => textOf(tag)).filter(Boolean).slice(0, 6);
+      adTags.forEach((tag) => badges.append(el("span", "ad-tag", tag)));
+      top.append(badges, Object.assign(document.createElement("i"), {
+        className: config ? "fa-solid fa-sliders" : "fa-solid fa-arrow-up-right-from-square",
+      }));
+      const body = el("div", "ad-body");
+      body.append(el("h3", "", textOf(ad.title)));
+      if (textOf(ad.description)) body.append(el("p", "", textOf(ad.description)));
+      card.append(top, body);
+      grid.append(card);
+    });
+    syncAdCovers();
+  }
+
+  function renderGroups(groups) {
+    const container = $("recGroups");
+    container.textContent = "";
+    container.hidden = false;
+    const valid = (Array.isArray(groups) ? groups : [])
+      .map((group) => ({
+        ...group,
+        items: (Array.isArray(group?.items) ? group.items : []).filter(
+          (item) => textOf(item?.title) && safeUrl(item?.url),
+        ),
+      }))
+      .filter((group) => textOf(group.title) && group.items.length);
+    if (!valid.length) {
+      $("recState").hidden = false;
+      $("recState").textContent = "";
+      const empty = el("div", "rec-error");
+      empty.append(el("strong", "", "暂无推荐内容"), el("p", "", "recommend.json 里的 items 为空，或链接格式不正确。"));
+      $("recState").append(empty);
+      return;
+    }
+    $("recState").hidden = true;
+    valid.forEach((group, groupIndex) => {
+      const section = el("section", "rec-section");
+      const head = el("div", "section-head");
+      head.append(el("h2", "", textOf(group.title)));
+
+      const tools = el("div", "section-tools");
+      tools.append(el("span", "section-note", `${group.items.length} 条推荐`));
+      const nav = el("div", "rec-nav");
+      const prev = el("button", "rec-nav-btn", "‹");
+      const next = el("button", "rec-nav-btn", "›");
+      prev.type = "button";
+      next.type = "button";
+      prev.setAttribute("aria-label", "上一项");
+      next.setAttribute("aria-label", "下一项");
+      nav.append(prev, next);
+      tools.append(nav);
+      head.append(tools);
+      section.append(head);
+
+      if (textOf(group.description)) section.append(el("p", "section-sub", textOf(group.description)));
+
+      const carousel = el("div", "rec-carousel");
+      const track = el("div", "rec-track");
+      group.items.forEach((item, index) => track.append(renderCard(item, index)));
+      carousel.append(track);
+      section.append(carousel);
+      container.append(section);
+      setupCarousel(track, nav, prev, next, groupIndex);
+      window.requestAnimationFrame(() => {
+        track.querySelectorAll(".rec-title").forEach((title) => setupTitleMarquee(title));
+      });
+    });
+  }
+
+  /** 横向轮播：每 5 秒前进一项；悬停 / 聚焦时暂停，内容不足一屏时隐藏翻页按钮。 */
+  function setupCarousel(track, nav, prev, next, order) {
+    const cards = Array.from(track.children);
+    if (cards.length < 2) {
+      nav.hidden = true;
+      return;
+    }
+    let index = 0;
+    let paused = false;
+    let timer = 0;
+    const scrollable = () => track.scrollWidth > track.clientWidth + 4;
+    const step = () => (cards.length > 1 ? cards[1].offsetLeft - cards[0].offsetLeft : 0);
+    const syncIndex = () => {
+      const size = step();
+      if (size > 0) index = Math.round(track.scrollLeft / size);
+    };
+    const go = (target) => {
+      if (!scrollable()) return;
+      const size = step();
+      if (size <= 0) return;
+      index = ((target % cards.length) + cards.length) % cards.length;
+      track.scrollTo({ left: index * size, behavior: "smooth" });
+    };
+    const stop = () => {
+      if (timer) {
+        window.clearInterval(timer);
+        timer = 0;
+      }
+    };
+    const start = () => {
+      stop();
+      timer = window.setInterval(() => {
+        if (paused || document.hidden || !scrollable()) return;
+        go(index + 1);
+      }, 5000);
+    };
+    const updateNav = () => {
+      nav.hidden = !scrollable();
+    };
+    track.addEventListener("scroll", syncIndex, { passive: true });
+    track.addEventListener("pointerenter", () => { paused = true; });
+    track.addEventListener("pointerleave", () => { paused = false; });
+    track.addEventListener("focusin", () => { paused = true; });
+    track.addEventListener("focusout", () => { paused = false; });
+    prev.addEventListener("click", () => { go(index - 1); start(); });
+    next.addEventListener("click", () => { go(index + 1); start(); });
+    window.addEventListener("resize", updateNav);
+    // 等卡片宽度稳定后再判断是否能滚动，并错开各组的启动时间。
+    window.requestAnimationFrame(() => {
+      updateNav();
+      if (scrollable()) window.setTimeout(start, order * 800);
+    });
+  }
+
+  /** 单行标题超出卡片宽度时改为跑马灯；未超出则保持静止。 */
+  function setupTitleMarquee(container) {
+    const text = container.firstElementChild;
+    if (!text) return;
+    const overflow = text.scrollWidth - container.clientWidth;
+    if (overflow > 2) {
+      container.style.setProperty("--rec-title-distance", `${overflow}px`);
+      container.style.setProperty("--rec-title-duration", `${Math.min(14, Math.max(4, overflow / 28))}s`);
+      container.classList.add("is-marquee");
+    } else {
+      container.classList.remove("is-marquee");
+      container.style.removeProperty("--rec-title-distance");
+      container.style.removeProperty("--rec-title-duration");
+    }
+  }
+
+  function renderCard(item, index) {
+    const kind = textOf(item.kind, "web").toLowerCase();
+    const meta = KIND_META[kind] ?? KIND_META.web;
+    const card = el("a", "rec-card");
+    card.href = safeUrl(item.url);
+    card.target = "_blank";
+    card.rel = "noopener";
+    card.style.animationDelay = `${Math.min(index, 8) * 50}ms`;
+    card.dataset.kind = KIND_META[kind] ? kind : "web";
+    const image = imageUrl(item.cover);
+    if (image) {
+      const cover = document.createElement("img");
+      cover.className = "rec-card-cover";
+      cover.src = image;
+      cover.alt = "";
+      cover.loading = "lazy";
+      cover.referrerPolicy = "no-referrer";
+      cover.addEventListener("error", () => cover.remove(), { once: true });
+      card.append(cover);
+    }
+
+    const inner = el("div", "rec-card-inner");
+    const badges = el("div", "rec-cover-badges");
+    const kindBadge = el("span", "rec-kind");
+    kindBadge.innerHTML = `<i class="${meta.icon}"></i>`;
+    kindBadge.append(document.createTextNode(meta.label));
+    badges.append(kindBadge);
+    if (textOf(item.badge)) badges.append(el("span", "rec-badge", textOf(item.badge)));
+
+    const body = el("div", "rec-body");
+    const title = el("div", "rec-title");
+    title.append(el("span", "", textOf(item.title)));
+    body.append(title);
+    if (textOf(item.description)) body.append(el("p", "rec-desc", textOf(item.description)));
+    const tags = (Array.isArray(item.tags) ? item.tags : []).map((tag) => textOf(tag)).filter(Boolean).slice(0, 6);
+    if (tags.length) {
+      const tagRow = el("div", "rec-tags");
+      tags.forEach((tag) => tagRow.append(el("span", "rec-tag", tag)));
+      body.append(tagRow);
+    }
+    const foot = el("div", "rec-foot");
+    const left = el("span", "", [textOf(item.author), textOf(item.meta)].filter(Boolean).join(" · "));
+    const go = el("span", "go");
+    go.append(document.createTextNode("查看"), Object.assign(document.createElement("i"), { className: "fa-solid fa-arrow-right" }));
+    foot.append(left, go);
+    body.append(foot);
+
+    inner.append(badges, body);
+    card.append(inner);
+    return card;
+  }
+
+  function render(feed) {
+    const subtitle = textOf(feed?.subtitle);
+    if (subtitle) $("recSubtitle").textContent = subtitle;
+    const updated = textOf(feed?.updatedAt);
+    $("recUpdated").innerHTML = '<i class="fa-regular fa-clock"></i>';
+    $("recUpdated").append(document.createTextNode(updated ? `更新于 ${updated}` : "更新时间未标注"));
+    renderAds(feed?.ads);
+    renderGroups(feed?.groups);
+  }
+
+  function showLoading() {
+    state.loading = true;
+    $("recRefresh").disabled = true;
+    $("recGroups").hidden = true;
+    $("recState").hidden = false;
+    $("recState").textContent = "";
+    const grid = el("div", "rec-skeleton-grid");
+    for (let i = 0; i < 3; i += 1) grid.append(el("div", "rec-skeleton"));
+    $("recState").append(grid);
+  }
+
+  function showError(message) {
+    state.loading = false;
+    state.error = message;
+    $("recRefresh").disabled = false;
+    $("recState").hidden = false;
+    $("recState").textContent = "";
+    const box = el("div", "rec-error");
+    box.append(el("strong", "", "推荐数据加载失败"));
+    box.append(el("p", "", message));
+    const retry = el("button", "btn", "重试");
+    retry.type = "button";
+    retry.addEventListener("click", () => load(true));
+    box.append(retry);
+    $("recState").append(box);
+    $("recGroups").textContent = "";
+    $("adsSection").hidden = true;
+  }
+
+  async function load(force = false) {
+    if (state.loading) return;
+    showLoading();
+    try {
+      const url = `./recommend.json${force ? `?t=${Date.now()}` : ""}`;
+      const response = await fetch(url, { cache: "no-store" });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      const feed = await response.json();
+      state.feed = feed;
+      state.loading = false;
+      $("recRefresh").disabled = false;
+      render(feed);
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : String(error);
+      const hint = location.protocol === "file:"
+        ? "当前是直接打开本地文件（file://），浏览器会拦截 JSON 读取；请通过静态服务器访问，或直接看线上页面。"
+        : "请检查 recommend.json 是否存在、格式是否为合法 JSON，以及网络连接。";
+      showError(`${detail}。${hint}`);
+    }
+  }
+
+  $("recRefresh").addEventListener("click", () => load(true));
+  // 字体加载 / 窗口变化后重新测量标题是否溢出。
+  const remeasureTitles = () => {
+    document.querySelectorAll(".rec-title").forEach((title) => setupTitleMarquee(title));
+  };
+  window.addEventListener("resize", remeasureTitles);
+  if (document.fonts?.ready) document.fonts.ready.then(remeasureTitles);
+  load();
+</script>
+<script>
+  // 页眉「Steam 资源加速站」状态：请求中转服务的 /healthz，只改圆点与提示文字，不做动效。
+  (function () {
+    var link = document.getElementById("relayStatus");
+    if (!link) return;
+    var dot = link.querySelector(".nav-status-dot");
+    var HEALTH = "https://pzmlan.sanyec.top/healthz";
+
+    function setState(state, text) {
+      dot.dataset.state = state;
+      link.title = "Steam 资源加速站 · " + text;
+      link.setAttribute("aria-label", "Steam 资源加速站，" + text + "，点击打开");
+    }
+
+    function check() {
+      if (document.hidden) return;
+      var controller = new AbortController();
+      var timer = setTimeout(function () { controller.abort(); }, 6000);
+      fetch(HEALTH, { cache: "no-store", signal: controller.signal })
+        .then(function (response) {
+          return response.json().then(function (data) {
+            if (response.ok && data && data.ok === true) setState("online", "在线");
+            else setState("degraded", "响应异常");
+          });
+        })
+        .catch(function () { setState("offline", "无法连接"); })
+        .then(function () { clearTimeout(timer); });
+    }
+
+    check();
+    setInterval(check, 60000);
+    document.addEventListener("visibilitychange", function () {
+      if (!document.hidden) check();
+    });
+  })();
+</script>
+</body>
+</html>

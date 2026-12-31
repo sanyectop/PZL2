@@ -285,6 +285,7 @@ export function ModBatchBar({
 export function SupportOptionRow({
   badge,
   badgePalette,
+  deprecated = false,
   description,
   expanded,
   name,
@@ -293,6 +294,8 @@ export function SupportOptionRow({
 }: {
   badge: string;
   badgePalette: "green" | "orange" | "gray" | "blue";
+  /** 已弃用的组件：名称变灰，右侧注明（已弃用）。 */
+  deprecated?: boolean;
   description: string;
   expanded: boolean;
   name: string;
@@ -301,7 +304,7 @@ export function SupportOptionRow({
 }) {
   return (
     <Box
-      className={`pz-mod-row pz-support-option${expanded ? " pz-jar-mod-row-expanded" : ""}`}
+      className={`pz-mod-row pz-support-option${expanded ? " pz-jar-mod-row-expanded" : ""}${deprecated ? " is-deprecated" : ""}`}
       onClick={(event) => {
         const target = event.target as HTMLElement;
         if (target.closest("button, .pz-jar-mod-details-shell")) {
@@ -313,7 +316,12 @@ export function SupportOptionRow({
       <Box className="pz-mod-summary pz-compact-mod-summary">
         <Box className="pz-mod-select-area">
           <Box className="pz-jar-mod-summary-content" minW="0">
-            <Text className="pz-jar-mod-name" color="gray.900" fontWeight="700" overflowWrap="anywhere">
+            <Text
+              className="pz-jar-mod-name"
+              color={deprecated ? "gray.500" : "gray.900"}
+              fontWeight={deprecated ? "600" : "700"}
+              overflowWrap="anywhere"
+            >
               {name}
             </Text>
             <Text className="pz-jar-mod-description" color="gray.500">
@@ -322,6 +330,18 @@ export function SupportOptionRow({
           </Box>
         </Box>
         <HStack className="pz-jar-mod-badges" gap="1" wrap="nowrap">
+          {deprecated && (
+            <Text
+              className="pz-support-option-note"
+              color="gray.500"
+              flexShrink={0}
+              fontSize="xs"
+              lineHeight="1.4"
+              whiteSpace="nowrap"
+            >
+              （已弃用）
+            </Text>
+          )}
           <Badge colorPalette={badgePalette}>{badge}</Badge>
         </HStack>
         <HStack align="center" className="pz-mod-actions" gap="1">

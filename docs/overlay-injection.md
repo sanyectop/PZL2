@@ -174,7 +174,7 @@ cargo +nightly build --features dll-syringe-inject
 日志：
 
 * DLL 自身写 `%TEMP%\overlay.log`（Hook 安装、停止信号、异常等）；
-* 启动器把注入/停止记录以 `[PZManager]` 前缀追加到游戏控制台输出文件
+* 启动器把注入/停止记录以 `[PZL2]` 前缀追加到游戏控制台输出文件
   `%USERPROFILE%\Zomboid\console.txt`（追加写入，不覆盖游戏自身与 `[ZB]` 的输出）。
 
 ```ts
@@ -309,6 +309,14 @@ DLL 会把关键节点写进 `%TEMP%\overlay.log`（例如 `C:\Users\<你>\AppDa
   GDI 写入不可靠，只让 GL 画（换帧前显示游戏自己的画面）；无边框窗口走 DWM 合成路径
   （与窗口模式相同），BitBlt 照常兜底；
 * **游戏开始换帧后**：同一张 DIB 上传成 GL 纹理，在 `wglSwapBuffers` 回调里画满屏四边形；
+* **界面图要赶在游戏的早帧之前**（`swap_hdc_window`）：游戏建好窗口后往往只在头 0.3 秒内
+  换两三帧（此时窗口还没显示 / 还没标题，`find_game_window` 找不到它），随后停帧几十秒到
+  几分钟。界面线程按「可见 + 有标题」正式找到窗口时这几帧早已过去，界面图再就绪也没有
+  换帧来呈现——真全屏没有 BitBlt 兜底，整段等待屏幕上就只剩游戏自己的画面。所以换帧回调
+  会记下 HDC（`note_swap`），界面线程在正式启动条件满足之前先用 `WindowFromDC` 反查这个
+  窗口、按它的客户区尺寸把界面图先做出来，并在界面图就绪前用 5ms 短轮询（仅启动头 10 秒内），
+  接下来的早帧就把加载界面一起留在屏幕上。反查到的窗口只用于出图：BitBlt、前台激活、
+  DWM 缩略图仍只对正式找到的窗口做；
 * **铁律（`overlay-dll/src/lib.rs`）**：界面图没就绪就**一帧都不绘制**——裸背景帧一旦呈现，
   而游戏此后长时间不再换帧（实测有机器整个加载期只有 1 次换帧），屏幕上就是一块持续到主菜单的纯色，
   宁可放行游戏自己的首帧。
@@ -357,9 +365,10 @@ DLL 会把关键节点写进 `%TEMP%\overlay.log`（例如 `C:\Users\<你>\AppDa
 | 加载界面消失得太早 | 命中了主菜单标记或收尾阶段 `[ZB]` 静默 10 秒 | 见 `docs` 中 4 节的停止条件；阈值常量在 `overlay-core/src/lib.rs`（`COMPLETION_MARKERS` / `ZB_IDLE_TIMEOUT` / `ZB_IDLE_TIMEOUT_ANY_PHASE`），`overlay_session.rs` 只是引用 |
 | 加载中段闪屏/左下角黑块（42.22 常见） | 加载屏开始连续换帧时帧间隔可能短到几毫秒。旧实现按「5ms 内同 HDC+上下文」去重，把**真正呈现到窗口**的独立帧当成重复帧跳过，游戏画面（含左下角黑块）漏出 | 现在**每一次 swap 都绘制**，只有「外层 wglSwapBuffers 调用的原始实现又走到 gdi32!SwapBuffers」这种同一次呈现的嵌套才跳过。心跳里的「换帧=」与「绘制=」应基本相等（差异只来自嵌套路径） |
 | 红屏 + 一侧黑块（全屏） | 全屏窗口通常走 DXGI 翻转模型，GDI 的 `BitBlt` 写入不可靠（会被丢弃或只贴上一部分，表现为红底 + 黑块）。2026-11-11 用户反馈：42.21 全屏、加载期 GL 只换帧 6 次/41 秒，UI 纹理到 31 秒才首次上传，期间全靠 BitBlt | 真全屏窗口（options.ini `fullScreen=true` 且 `borderless!=true`）跳过 GDI BitBlt，只让 GL 覆盖绘制；换帧前显示游戏自己的加载画面，不再贴可能残缺的 GDI 图。overlay.log 会记一条「检测到真全屏窗口…」。**无边框窗口不跳过**：它虽也铺满显示器，但走 DWM 合成路径（与窗口模式相同），BitBlt 可靠——曾把无边框一并跳过，导致无边框下 GL 整个加载期只换帧 2-3 次、覆盖层完全不显示（2026-11-14 用户反馈，`blit_skip_for_fullscreen` + 每会话读一次 options.ini 修复）。 |
+| 真全屏下整段加载只有满屏红色、没有任何界面 | 屏幕上是**游戏自己的**首帧（PZ 的红底），覆盖层一帧都没画上：游戏建窗后 0.24 秒内换了 3 帧就停帧，界面图 0.28 秒后才就绪，下一次换帧在 158 秒后；真全屏又没有 BitBlt 兜底（2026-12-11 用户反馈）。overlay.log 的特征：`换帧=3 绘制=3` 且前三次都是「界面数据尚未就绪，本帧不绘制」，「界面纹理已上传」几十秒后才出现 | 界面线程从换帧 HDC 反查尚未显示的窗口、提前生成界面图，赶在早帧之前就绪（`swap_hdc_window` + 界面图就绪前的 5ms 短轮询）。正常应先看到「游戏窗口（客户区 …）已在换帧但尚未显示：先生成界面图…」，紧接着「界面纹理已上传」。游戏停帧期间这张界面是静止的（GL 只能随游戏的换帧更新），换帧恢复后继续刷新 |
 | 红色一直不消失（游戏已经能玩） | ① 游戏没有写 `console.txt`，所有 `[ZB]` 判定都失效；② `[ZB]` 静默兜底过长 | 新版有两条兜底：渲染看门狗（hook 命中持续 ≥40 次/秒满 10 秒但 `console.txt` 不更新 → 结束）和静默 60 秒兜底；启动器日志里有「覆盖层会话详情：ZB 行数/阶段/advice 分母/渲染速率」，先看 ZB 行数是否为 0 |
 | 变红后花屏/渲染异常 | GL 状态或 FBO 绑定未还原 | 本实现用 `glPushAttrib/glPopAttrib` + 还原 FBO 绑定；若仍有问题，把 `%TEMP%\overlay.log` 与复现步骤一起记录，并临时把 `paint_red_frame` 里的 FBO 段落注释掉做对照实验 |
-| 红屏且完全没有文字/界面 | 红色本身就是覆盖层底色（每帧 `glClear` 刷红），"无字"说明界面这一环断了。按可能性：① 进程里跑的是旧版"纯红探针"DLL（游戏目录残留 `-agentpath` 指向旧路径，宿主发现同名模块已加载就跳过注入）；② GL 残留状态把界面四边形整体丢弃（旧版未关深度测试/面剔除，或活动纹理单元非 0）；③ 游戏重建 WGL 上下文后旧纹理名失效；④ 界面线程 panic/锁中毒死亡、或找不到游戏窗口 | ① 问用户：红屏出现前有没有几秒能看到文字界面（有 = GL 环节问题，没有 = DLL/线程问题）；红屏是否超过 3 分钟不消失（是 = DLL 不响应停止事件，旧 DLL 嫌疑大）。② 收集：`%TEMP%\overlay.log`（新版会先写「pz_overlay v1.7.261114 已加载」，旧 DLL 没有这行）、`%USERPROFILE%\Zomboid\console.txt` 里 `[PZManager]` 行记录的 DLL 完整路径、游戏目录 `ProjectZomboid64.json` 的 `vmArgs[0]` 与启动 `.bat` 的 `_JAVA_OPTIONS` 里 `-agentpath` 指向。③ 校验安装目录 `pz_overlay.dll` 是否新版：`findstr /m "pz_overlay_status.txt" pz_overlay.dll` 有输出 = 新版；新版宿主注入旧 DLL 会直接报「覆盖层 DLL 版本过旧」，进程内预载路径不一致时界面会显示警告 |
+| 红屏且完全没有文字/界面 | 红色本身就是覆盖层底色（每帧 `glClear` 刷红），"无字"说明界面这一环断了。按可能性：① 进程里跑的是旧版"纯红探针"DLL（游戏目录残留 `-agentpath` 指向旧路径，宿主发现同名模块已加载就跳过注入）；② GL 残留状态把界面四边形整体丢弃（旧版未关深度测试/面剔除，或活动纹理单元非 0）；③ 游戏重建 WGL 上下文后旧纹理名失效；④ 界面线程 panic/锁中毒死亡、或找不到游戏窗口 | ① 问用户：红屏出现前有没有几秒能看到文字界面（有 = GL 环节问题，没有 = DLL/线程问题）；红屏是否超过 3 分钟不消失（是 = DLL 不响应停止事件，旧 DLL 嫌疑大）。② 收集：`%TEMP%\overlay.log`（新版会先写「pz_overlay v1.7.261114 已加载」，旧 DLL 没有这行）、`%USERPROFILE%\Zomboid\console.txt` 里 `[PZL2]` 行记录的 DLL 完整路径、游戏目录 `ProjectZomboid64.json` 的 `vmArgs[0]` 与启动 `.bat` 的 `_JAVA_OPTIONS` 里 `-agentpath` 指向。③ 校验安装目录 `pz_overlay.dll` 是否新版：`findstr /m "pz_overlay_status.txt" pz_overlay.dll` 有输出 = 新版；新版宿主注入旧 DLL 会直接报「覆盖层 DLL 版本过旧」，进程内预载路径不一致时界面会显示警告 |
 | `error[E0554]: #![feature] ... stable release channel` | 启用了 `dll-syringe-inject` feature 但用的是 stable | 用 `cargo +nightly build --features dll-syringe-inject`，或去掉该 feature 使用默认后端 |
 | `cargo build` 报找不到 C 编译器 | 缺少 MSVC C++ 工具链 | 安装 Visual Studio Build Tools 的「使用 C++ 的桌面开发」组件（提供 `cl.exe`） |
 

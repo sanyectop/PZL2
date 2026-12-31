@@ -1,4 +1,4 @@
-# PZManager 设计语言与界面规范（统一版）
+# PZL2 设计语言与界面规范（统一版）
 
 > 适用范围：`src/App.tsx`、`src/App.css`、`src/theme.ts` 以及后续新增的 React/Chakra UI 页面。
 >
@@ -57,6 +57,7 @@
 | --- | --- |
 | 自绘标题栏高度 | `50px`，令牌 `--pz-titlebar-height` |
 | 顶部导航 | 嵌入标题栏并垂直居中；内容区从标题栏下方开始，不再单独占一条导航栏 |
+| 启动器公告栏 | 标题栏正下方通栏覆盖背景，高度 `2.5rem`（令牌 `--pz-announce-height`）；有公告时内容区顶部让出同高度，不遮挡控件；多条或超长公告用跑马灯横向滚动；配色令牌 `--pz-announce-red / --pz-announce-yellow / --pz-announce-blue` |
 | 页面内容间隔 | `0.8rem` |
 | 主内容最大宽度 | `1400px`（`width: min(1400px, calc(100% - 1.5rem))`） |
 | 设置正文宽度 | 通用 `52rem`、版本 `64rem`、翻译器 `60rem`、日志 `72rem`、百宝箱全宽；未单独限宽的子页使用可用宽度 |

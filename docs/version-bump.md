@@ -22,7 +22,7 @@
 | # | 文件 | 位置 | 说明 / 谁消费它 |
 | --- | --- | --- | --- |
 | 1 | `package.json` | `"version"` | **关于页显示 `v{base}`**（内测版另有紫色 `DevBuild {buildId}` 徽标）：`src/App.tsx` 顶部 `import appManifest from "../package.json"`，经 `parseDevBuildVersion` 拆分后在设置 › 关于渲染。也是 npm 包版本 |
-| 2 | `src-tauri/tauri.conf.json` | `"version"` | **Tauri 打包版本**：NSIS 安装包的产品版本、`PZManager_{version}_x64-setup.exe` 产物文件名 |
+| 2 | `src-tauri/tauri.conf.json` | `"version"` | **Tauri 打包版本**：NSIS 安装包的产品版本、`PZL2_{version}_x64-setup.exe` 产物文件名 |
 | 3 | `src-tauri/Cargo.toml` | `version` | `pzmanager` Rust 包版本（应与 tauri.conf.json 保持一致）。**启动器「检查更新」用它做本地版本号**（`src-tauri/src/update.rs` 的 `env!("CARGO_PKG_VERSION")`，内测 devbuild 时经 `parse_dev_build_version` 只比 base，构建号不参与比较），比它新才会提示更新 |
 | 4 | `overlay-dll/Cargo.toml` | `version` | `pz_overlay` DLL 版本。**运行时可见**：DLL 加载时用 `env!("CARGO_PKG_VERSION")` 往 `%TEMP%\overlay.log` 写首行 `pz_overlay vX.Y.Z 已加载（pid=…）`——排查用户跑的是哪版 DLL 就看这行 |
 | 5 | `docs/promo/release-page/index.html` | `.dl-note` 的「当前版本：v…」文案 | 发布页展示，文案要和 package.json 同步（当前 `v1.7.261114`）。下载按钮固定指向 GitHub Releases latest 页和 123 云盘分享链接，页面没有带版本号的文件名链接，不需要改 |
@@ -41,8 +41,8 @@
 
 | 产物 | 说明 |
 | --- | --- |
-| `release/PZManager_{version}_x64-setup.exe` | NSIS 安装包，`npm run tauri:build` 重新产出。**旧文件名的产物就是旧版本的二进制，不要手工改名冒充新版本**，发版前把新产物放进 `release/`（该目录被 .gitignore 忽略，不随仓库提交，仅作为发版产物的本地归档） |
-| `release/PZManager_{version}_x64_portable.zip` | 便携版，需要重新压缩（内含新 DLL + 新 exe） |
+| `release/PZL2_{version}_x64-setup.exe` | NSIS 安装包，`npm run tauri:build` 重新产出。**旧文件名的产物就是旧版本的二进制，不要手工改名冒充新版本**，发版前把新产物放进 `release/`（该目录被 .gitignore 忽略，不随仓库提交，仅作为发版产物的本地归档） |
+| `release/PZL2_{version}_x64_portable.zip` | 便携版，需要重新压缩（内含新 DLL + 新 exe） |
 | GitHub Release 的 tag / 标题 / 附件 | 仓库外，发布时手动对齐 |
 
 ## 四、标准发版步骤
@@ -83,3 +83,6 @@ ls release/
 
 - 截至本文档撰写时，`tests/` 里没有断言版本号的测试；若以后加了版本相关守卫测试，记得同步本清单。
 - `tauri.conf.json` 的 `version` 与 `src-tauri/Cargo.toml` 的 `version` 没有机制强制一致，发版前肉眼核对一遍。
+- **2026-12-26 改名为 PZL2（Plain Zomboid Launcher 2）**：`tauri.conf.json` 的 `productName` 与 `mainBinaryName` 都是 `PZL2`，`npm run tauri:build` 直接产出 `PZL2_{version}_x64-setup.exe`（此前产出 `pzmanager_…` 再手工改名），安装目录是 `%LOCALAPPDATA%\PZL2`，主程序是 `PZL2.exe`；crate 名、应用标识 `com.sanyesama.pzmanager`、数据目录 `Zomboid\.pzmanager` 都没变。
+  NSIS 按 productName 登记卸载信息：在装过旧版（productName = `pzmanager`）的机器上，新安装包不会覆盖旧版，而是并排安装，旧版要用户在「应用和功能」里手动卸载。卸载旧版时的「删除应用数据」只删 `%APPDATA%\com.sanyesama.pzmanager` 与 `%LOCALAPPDATA%\com.sanyesama.pzmanager`（WebView2 缓存，界面偏好），不涉及 `Zomboid\.pzmanager`。发版说明里要写清这两点。
+  GitHub 仓库同步改名为 `sanyectop/PZL2`（旧地址由 GitHub 重定向），更新说明标题用 PZL2。

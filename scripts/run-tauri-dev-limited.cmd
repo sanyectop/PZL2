@@ -1,6 +1,6 @@
 @echo off
 setlocal
-title PZManager Tauri Dev (limited token)
+title PZL2 Tauri Dev (limited token)
 cd /d "%~dp0.."
 npm run tauri dev
 echo.

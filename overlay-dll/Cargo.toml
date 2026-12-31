@@ -1,7 +1,7 @@
 [package]
 name = "pz_overlay"
 version = "1.8.261206"
-description = "PZManager loading overlay for Project Zomboid: draws the launcher UI inside the game window while the game starts."
+description = "PZL2 loading overlay for Project Zomboid: draws the launcher UI inside the game window while the game starts."
 edition = "2021"
 license = "GPL-3.0-or-later"
 publish = false
@@ -27,6 +27,8 @@ minhook = "0.9.0"
 windows = { version = "0.62.2", features = [
     "Win32_Foundation",
     "Win32_Graphics_Gdi",
+    # 「新启动界面」实验：在游戏进程内注册 DWM 缩略图（目标窗口属于调用进程）。
+    "Win32_Graphics_Dwm",
     "Win32_Graphics_OpenGL",
     "Win32_Security",
     "Win32_System_LibraryLoader",

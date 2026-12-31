@@ -4,7 +4,7 @@
 弹出连接（地址/密码已预填），启动器的钩子 Lua 把「连接」自动点掉，全程零点击。
 2026-11-14 重构：原生链路负责时机与健壮性，钩子只做"补一下点击"，失败时可降级为手点。
 
-## 原理（逆向依据，本机 42.22.2）
+## 原理（逆向依据，本机 42.22.2；42.23 启动标记适配见下）
 
 B42 主菜单支持「启动时直连」——Steam 邀请走的 `+connect` 命令行链路：
 
@@ -20,13 +20,20 @@ B42 主菜单支持「启动时直连」——Steam 邀请走的 `+connect` 命�
 
 1. **启动器**（`auto_join.rs` + `lib.rs` 启动流程）：java 命令末尾追加
    `+connect 主机:端口`（密码非空时再追加 `+password 密码`）程序参数；
-   Steam 方式则把它们写进 Steam 启动项。同时往 `Zomboid\Lua\` 写一次性标记
-   `pzm-autojoin.ini`（**只含 `target=`，密码不落盘**——它经 `+password` 参数传给游戏）。
+   Steam 方式则把它们写进 Steam 启动项。同时往 `media/lua/client/` 写本次启动标记
+   `pzm_autojoin_config.lua`（全局 `PZM_AUTOJOIN_TARGET` / `PZM_AUTOJOIN_EXPIRES`；
+   **只含 target 与过期时间，密码不落盘**——它经 `+password` 参数传给游戏）。
 2. **钩子 Lua**（`media/lua/client/pzm_autojoin.lua`）：包一层
-   `ServerConnectPopup:setServer`——弹窗预填完之后，若目标与本次启动的 ini 一致，
+   `ServerConnectPopup:setServer`——弹窗预填完之后，若目标与本次启动标记一致且未过期，
    补齐用户名（Steam 模式用 `getCurrentUserProfileName()` 兜底）并自动点一次「连接」
-   （`onOptionMouseDown({internal="CONNECT"})`，与按钮点击同一分支），随即把 ini 改写成
-   `consumed=1`（一次性，防反复触发）。
+   （复刻 CONNECT 按钮分支），同一游戏进程内只自动点一次。
+
+> **42.23 兼容（2026-12-19）**：B42.23 起 `LuaManager.legacyModStorage` 只允许模组调用，
+> 散装 game-dir Lua 调用 `cacheFileExists` / `getFileReader` / `getFileWriter` 会直接抛
+> `IllegalStateException: ... is only for mods, which get their own storage`（游戏自己的
+> Lua 改用固定枚举 `GameFile`）。因此启动标记不再是 `Zomboid\Lua\pzm-autojoin.ini`，
+> 改成与钩子同目录的 Lua 全局文件：游戏加载 media Lua 时直接进内存，钩子**不做任何
+> 文件读写**。旧 ini 标记会在启动/关闭时顺手清理。
 
 **降级保证**：钩子失败（游戏版本改动、Lua API 变化）只损失自动点击——原生弹窗照常
 弹出、地址密码已预填，用户手点「连接」即可。连接失败、密码错误、Google 二次验证等
@@ -44,15 +51,16 @@ B42 主菜单支持「启动时直连」——Steam 邀请走的 `+connect` 命�
   全靠猜，无法观测。
 
 因此整体退役：现在原生链路负责时机，钩子只在一个**确定就绪**的时刻
-（`setServer` 预填完成）做一件事，且每一步都有日志。文件名仍是
-`media/lua/client/pzm_autojoin.lua` + `Zomboid\Lua\pzm-autojoin.ini`（target-only）。
+（`setServer` 预填完成）做一件事，且每一步都有日志。文件名是
+`media/lua/client/pzm_autojoin.lua` + `media/lua/client/pzm_autojoin_config.lua`。
 
 ## 文件与生命周期
 
 | 文件 | 谁写 | 谁删 |
 | --- | --- | --- |
 | `<游戏>/media/lua/client/pzm_autojoin.lua`（钩子，源码 `src-tauri/lua/`） | 启动流程：功能开启时每次启动重写（内容一致跳过）；游戏更新清掉 media 后自愈 | 功能关闭且游戏未运行时，启动流程顺手删 |
-| `%USERPROFILE%\Zomboid\Lua\pzm-autojoin.ini`（一次性标记：只含 `target=`；必须放 `Lua\` 子目录，见上文） | 启动流程：点「启动游戏」时写入 | ① 后台线程等游戏退出后删；② 钩子自动点击后立刻改写 `consumed=1` |
+| `<游戏>/media/lua/client/pzm_autojoin_config.lua`（本次启动标记：只含 `PZM_AUTOJOIN_TARGET` / 过期时间，无密码） | 启动流程：每次点「启动游戏」时重写 | ① 后台线程等游戏退出后删；② 过期时间（10 分钟）兜底，启动器被杀也不会永久生效 |
+| `%USERPROFILE%\Zomboid\Lua\pzm-autojoin.ini`（42.23 前的旧标记） | 旧版本启动器 | 启动/关闭时顺手清理残留 |
 
 钩子是散装 game-dir Lua（游戏自动加载，无需启用模组）。`pzopt/` 目录是 PZ_Optimization
 Workshop 工具的地盘，不要把钩子放进去——它的卸载脚本会连锅端。
@@ -62,11 +70,11 @@ Workshop 工具的地盘，不要把钩子放进去——它的卸载脚本会�
 - `auto_join.rs`：`normalize_auto_join_target`（`主机:端口`，host 段不允许任何空白，
   端口 1–65535 纯数字；启动器多接受一个格式，游戏里就多一次静默拒绝）、
   `auto_join_program_args` / `auto_join_redact_password`（+password 值在日志里掩码）、
-  钩子安装/卸载（幂等）、标记写入/清理、`spawn_auto_join_cleanup`（先等游戏起来
-  （5 分钟超时=启动失败，清标记防以后手动开游戏被抢连）再等退出；只走
-  `game_running_quick` 进程快照，启动路径纪律见 shaderpack_config.rs 注释）。
+  钩子安装/卸载（幂等）、启动标记生成（Lua 字面量转义）/清理（含旧 ini 残留）、
+  `spawn_auto_join_cleanup`（先等游戏起来（5 分钟超时=启动失败，清标记）再等退出；
+  只走 `game_running_quick` 进程快照，启动路径纪律见 shaderpack_config.rs 注释）。
 - `settings.rs`：`save_auto_join_settings(enabled, target, password)`——开启时校验地址，
-  关闭时**清空目标与密码**（settings.json 不留明文）并顺手清残留标记。
+  关闭时**清空目标与密码**（settings.json 不留明文）并顺手清残留启动标记。
 - `lib.rs` 启动流程：设置读取后算 `auto_join_target` → 拼 `+connect`/`+password` 参数
   （Steam 路径写启动项，游戏文件路径追加到主类之后，日志里 +password 值掩码）→
   装钩子 + 写标记 + 起清理线程；日志只记密码位数，不落明文。
@@ -84,5 +92,5 @@ Workshop 工具的地盘，不要把钩子放进去——它的卸载脚本会�
 - 游戏大版本更新后：media 里的钩子被清掉，下一次从启动器启动自动重装；期间手动开游戏
   时弹窗照常出现（原生链路不依赖钩子），只是要手点一下。
 - 版本隔离/还原版本等操作还原 game 文件后同理，自愈。
-- 启动器中途被杀：残留标记由钩子 `consumed=1` 自消费 + 清理线程兜底，最坏情况是下次
-  手动开游戏自动点一次连接。
+- 启动器中途被杀：清理线程随进程消亡，残留标记由过期时间（10 分钟）兜底；窗口内手动
+  开游戏若打开同一服务器弹窗，最坏多自动点一次连接。

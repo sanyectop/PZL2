@@ -195,6 +195,12 @@
   --pz-font-lg: 1rem;
   --pz-font-xl: 1.3rem;
   --pz-titlebar-height: 50px;
+  /* 标题栏下方的公告栏高度（没有公告时不占位，内容区顶部只让出标题栏）。 */
+  --pz-announce-height: 2.5rem;
+  /* 公告栏的着重彩字：深色公告底上用亮色，三色都保持足够对比度。 */
+  --pz-announce-red: #ff8a8a;
+  --pz-announce-yellow: #ffd166;
+  --pz-announce-blue: #74b9ff;
   /* 自绘标题栏单个窗口按钮的宽度；「原生标题栏」模式下任务中心按钮
      要平移过三个按钮的空间，滑距由它参与计算。 */
   --pz-window-control-width: 46px;
@@ -485,6 +491,269 @@ body {
   transition: background-image var(--pz-dur-base) ease;
 }
 
+/* 有公告时内容区顶部让出公告栏高度，公告栏本身覆盖在壁纸上（不挡任何控件）。 */
+.pz-app-shell.pz-has-announcement {
+  padding-top: calc(var(--pz-titlebar-height) + var(--pz-announce-height));
+}
+
+.pz-app-shell.pz-has-announcement .pz-app-layout {
+  height: calc(100vh - var(--pz-titlebar-height) - var(--pz-announce-height));
+  max-height: calc(100vh - var(--pz-titlebar-height) - var(--pz-announce-height));
+}
+
+/* 启动页本来就是整页壁纸 + 悬浮控件（顶部为空），公告直接盖在壁纸顶部，
+   不让出空间：启动页布局与没有公告时完全一致（亚克力克隆壁纸也不用重新对齐）。 */
+.pz-app-shell.pz-has-announcement.pz-shell-launch {
+  padding-top: var(--pz-titlebar-height);
+}
+
+.pz-app-shell.pz-has-announcement.pz-shell-launch .pz-app-layout {
+  height: calc(100vh - var(--pz-titlebar-height));
+  max-height: calc(100vh - var(--pz-titlebar-height));
+}
+
+/* 启动器公告栏：固定在标题栏正下方、通栏覆盖在背景之上。深色玻璃底配亮色彩字，
+   任何壁纸上都能读清；层级压在标题栏下、与任务中心面板同级（DOM 顺序让任务中心在上）。 */
+.pz-announcement-bar {
+  position: fixed;
+  top: var(--pz-titlebar-height);
+  right: 0;
+  left: 0;
+  z-index: calc(var(--pz-z-titlebar) - 1);
+  display: flex;
+  height: var(--pz-announce-height);
+  min-height: var(--pz-announce-height);
+  align-items: center;
+  justify-content: center;
+  gap: 0.6rem;
+  /* 左右对称留白：右侧给关闭按钮让位，同时不破坏正文的居中。 */
+  padding: 0 2.75rem;
+  overflow: hidden;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.22);
+  background: linear-gradient(
+    90deg,
+    rgba(16, 24, 40, 0.62),
+    rgba(24, 36, 60, 0.5) 50%,
+    rgba(16, 24, 40, 0.62)
+  );
+  color: var(--pz-text-on-dark);
+  font-size: var(--pz-font-base);
+  font-weight: 500;
+  line-height: 1.2;
+  user-select: none;
+  animation: pz-announcement-enter var(--pz-dur-slow) var(--pz-ease-out) both;
+  backdrop-filter: blur(calc(12px * var(--pz-blur-scale, 1))) saturate(140%);
+  -webkit-backdrop-filter: blur(calc(12px * var(--pz-blur-scale, 1))) saturate(140%);
+}
+
+.pz-announcement-bar.is-closing {
+  animation: pz-announcement-exit var(--pz-dur-base) var(--pz-ease-out) both;
+  pointer-events: none;
+}
+
+.pz-announcement-viewport {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+/* 跑马灯模式：内容从左侧滚入，两端做一点渐隐，避免文字硬切在边缘。 */
+.pz-announcement-bar-marquee .pz-announcement-viewport {
+  justify-content: flex-start;
+  mask-image: linear-gradient(
+    to right,
+    transparent 0,
+    #000 1rem,
+    #000 calc(100% - 1rem),
+    transparent 100%
+  );
+  -webkit-mask-image: linear-gradient(
+    to right,
+    transparent 0,
+    #000 1rem,
+    #000 calc(100% - 1rem),
+    transparent 100%
+  );
+}
+
+.pz-announcement-content {
+  display: flex;
+  min-width: 0;
+  max-width: 100%;
+  align-items: center;
+  justify-content: center;
+  gap: 0.25rem;
+  overflow: hidden;
+  white-space: nowrap;
+  animation: pz-announcement-in var(--pz-dur-slow) var(--pz-ease-out) both;
+}
+
+/* 单条公告与跑马灯里每条公告的排版一致：图标和彩字按顺序横排。 */
+.pz-announcement-item,
+.pz-announcement-marquee-content {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 0.25rem;
+  white-space: nowrap;
+}
+
+.pz-announcement-separator {
+  flex: 0 0 auto;
+  margin: 0 0.35rem;
+  color: rgba(255, 255, 255, 0.42);
+}
+
+.pz-announcement-marquee {
+  display: flex;
+  width: max-content;
+  flex: 0 0 auto;
+  align-items: center;
+  animation: pz-announcement-marquee 30s linear infinite;
+  will-change: transform;
+}
+
+.pz-announcement-bar-marquee:hover .pz-announcement-marquee {
+  animation-play-state: paused;
+}
+
+.pz-announcement-marquee-group {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  /* 每份内容自带右侧间隔；两份同宽，translateX(-50%) 正好首尾相接。 */
+  padding-right: 3rem;
+}
+
+.pz-announcement-text-red {
+  color: var(--pz-announce-red);
+  font-weight: 700;
+}
+
+.pz-announcement-text-yellow {
+  color: var(--pz-announce-yellow);
+  font-weight: 700;
+}
+
+.pz-announcement-text-blue {
+  color: var(--pz-announce-blue);
+  font-weight: 700;
+}
+
+.pz-announcement-icon {
+  width: 1.15rem;
+  height: 1.15rem;
+  flex: 0 0 auto;
+  object-fit: contain;
+}
+
+/* 关闭按钮：通栏最右侧的 ×，和标题栏关闭按钮同一种细线字形。 */
+.pz-announcement-close {
+  position: absolute;
+  top: 0;
+  right: 0.55rem;
+  bottom: 0;
+  display: grid;
+  width: 1.6rem;
+  height: 1.6rem;
+  margin-block: auto;
+  padding: 0;
+  border: 0;
+  border-radius: var(--pz-radius-sm);
+  background: transparent;
+  color: rgba(255, 255, 255, 0.68);
+  cursor: pointer;
+  place-items: center;
+}
+
+.pz-announcement-close:hover {
+  background: rgba(255, 255, 255, 0.14);
+  color: #fff;
+}
+
+.pz-announcement-close:focus-visible {
+  outline: none;
+  box-shadow: var(--pz-ring-accent);
+}
+
+.pz-announcement-close:disabled {
+  cursor: default;
+}
+
+.pz-announcement-close-icon {
+  position: relative;
+  display: block;
+  width: 0.72rem;
+  height: 0.72rem;
+}
+
+.pz-announcement-close-icon::before,
+.pz-announcement-close-icon::after {
+  position: absolute;
+  top: 50%;
+  left: 0;
+  width: 100%;
+  height: 1.5px;
+  border-radius: var(--pz-radius-pill);
+  background: currentColor;
+  content: "";
+  transform: rotate(45deg);
+}
+
+.pz-announcement-close-icon::after {
+  transform: rotate(-45deg);
+}
+
+@keyframes pz-announcement-in {
+  from {
+    opacity: 0;
+    transform: translateY(0.25rem);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* 进入：从标题栏下方滑出；关闭：滑回标题栏并淡出（时长与 ANNOUNCEMENT_CLOSE_MS 对齐）。 */
+@keyframes pz-announcement-enter {
+  from {
+    opacity: 0;
+    transform: translateY(-100%);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes pz-announcement-exit {
+  from {
+    opacity: 1;
+    transform: translateY(0);
+  }
+
+  to {
+    opacity: 0;
+    transform: translateY(-100%);
+  }
+}
+
+@keyframes pz-announcement-marquee {
+  from {
+    transform: translateX(0);
+  }
+
+  to {
+    transform: translateX(-50%);
+  }
+}
+
 .pz-window-titlebar {
   display: flex;
   flex: 0 0 var(--pz-titlebar-height);
@@ -541,7 +810,7 @@ body {
   width: 1.6rem;
   height: 1.6rem;
   border-radius: var(--pz-radius-sm);
-  font-size: var(--pz-font-2xs);
+  font-size: 0.55rem;
 }
 
 .pz-window-titlebar .pz-top-nav-title {
@@ -770,9 +1039,10 @@ body {
   border-radius: var(--pz-radius-md);
   background: var(--pz-accent);
   color: var(--pz-text-inverse);
-  font-size: var(--pz-font-xs);
+  /* 方块里是四个字符的「PZL2」：字号按方块宽度定，两侧留出余量（三字符时用 var(--pz-font-xs) 会溢出）。 */
+  font-size: 0.64rem;
   font-weight: 800;
-  letter-spacing: 0.03em;
+  letter-spacing: 0;
 }
 
 .pz-top-nav-title {
@@ -1188,6 +1458,18 @@ body {
   background: var(--pz-pink-fill) !important;
 }
 
+/* 启动进行中（卡片上正在显示阶段进度条）：按钮仍是 disabled 防止重复点击，
+   但不套用 Chakra 禁用态的 0.5 透明度与 not-allowed 光标——进度条和说明要清楚
+   可读；悬停时也不点亮粉色底（极光描边见下方 :has 规则里的 :not(.is-launching)）。 */
+.pz-launch-card-button.is-launching:disabled {
+  opacity: 1;
+  cursor: default;
+}
+
+.pz-launch-card-button.is-launching:hover {
+  background: transparent !important;
+}
+
 /* 极光描边：悬停「启动游戏」按钮时，一圈红色极光沿启动面板边框缓慢旋转。
    conic-gradient 的角度是注册过的 <angle> 自定义属性，动画只转角度本身；
    环用双层 mask 挖出 2px 描边，drop-shadow 给它一点向外洇开的辉光。
@@ -1232,7 +1514,7 @@ body {
   transition: opacity var(--pz-dur-base) ease;
 }
 
-.pz-launch-command:has(.pz-launch-card-button:hover:not(.pz-launch-stop-button))::before {
+.pz-launch-command:has(.pz-launch-card-button:hover:not(.pz-launch-stop-button):not(.is-launching))::before {
   opacity: 1;
   animation: pz-launch-aurora-spin 6s linear infinite;
 }
@@ -1244,7 +1526,7 @@ body {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .pz-launch-command:has(.pz-launch-card-button:hover:not(.pz-launch-stop-button))::before {
+  .pz-launch-command:has(.pz-launch-card-button:hover:not(.pz-launch-stop-button):not(.is-launching))::before {
     animation: none;
     /* 减弱动效时不旋转，退成一圈静止的红色描边光。 */
     background: conic-gradient(rgba(229, 62, 62, 0.65) 0 360deg);
@@ -1279,6 +1561,97 @@ body {
   opacity: 0.78;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* 启动卡片上的阶段式进度（点下「启动游戏」后取代原来的转圈）：标题行（「正在启动」+ 步数）
+   + 分段进度条与阶段名 + 一行实时说明。卡片高度由 .pz-launch-card-button 的 min-height
+   定死，这三行合起来约 3.85rem，启动前后卡片不会跳。文字都靠左：说明是一句话，居中会
+   随着字数左右晃。 */
+/* 标题行右侧要让开面板右上角的「启动设置 / 启动详情」两个图标按钮
+   （.pz-launch-command-toolbar 约 3.5rem 宽），否则步数会压在齿轮上。 */
+.pz-launch-progress-head {
+  padding-right: 3.5rem;
+}
+
+.pz-launch-progress-step {
+  overflow: hidden;
+  color: var(--pz-text-on-dark-muted);
+  font-size: var(--pz-font-xs);
+  font-variant-numeric: tabular-nums;
+  font-weight: 650;
+  line-height: 1.2;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pz-launch-progress-track {
+  display: flex;
+  flex: 1 1 0;
+  gap: 0.25rem;
+  min-width: 0;
+  height: 0.4rem;
+}
+
+/* 阶段名固定在进度条右侧、右对齐：各阶段字数不同，不固定宽度会让四段进度条的
+   宽度随阶段来回跳。 */
+.pz-launch-progress-stage {
+  flex: 0 0 4.9rem;
+  overflow: hidden;
+  color: var(--pz-text-on-dark-muted);
+  font-size: var(--pz-font-xs);
+  font-weight: 650;
+  line-height: 1.2;
+  text-align: right;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pz-launch-progress-segment {
+  position: relative;
+  flex: 1 1 0;
+  overflow: hidden;
+  border-radius: var(--pz-radius-pill);
+  background: var(--pz-pink-ring);
+}
+
+.pz-launch-progress-segment.is-done {
+  background: var(--pz-pink-line);
+}
+
+/* 当前段：一道白色高光从左扫到右，表示「这一步还在做」；段本身仍是暗底。 */
+.pz-launch-progress-segment.is-active::after {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent, var(--pz-text-inverse), transparent);
+  content: "";
+  transform: translateX(-100%);
+  animation: pz-launch-progress-sweep 1.4s linear infinite;
+}
+
+@keyframes pz-launch-progress-sweep {
+  to {
+    transform: translateX(100%);
+  }
+}
+
+.pz-launch-progress-detail {
+  overflow: hidden;
+  color: var(--pz-text-on-dark);
+  font-size: var(--pz-font-xs);
+  line-height: 1.35;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  /* 说明文字不参与最大内容宽度：不换行的长句子会把整块启动面板（连同左边账号面板）
+     一起撑宽，启动前后卡片宽度会跳一下。宽度交给卡片定，放不下就省略号。 */
+  contain: inline-size;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pz-launch-progress-segment.is-active::after {
+    opacity: 0.6;
+    transform: none;
+    animation: none;
+  }
 }
 
 /* 启动时长：卡片底部预留的一行，居中排在「强制结束 Project Zomboid」下面，
@@ -1396,17 +1769,12 @@ body {
   transition-delay: 0s;
 }
 
-.pz-launch-popover-shell > .pz-launch-settings-popover,
-.pz-launch-popover-shell > .pz-launch-details-popover {
+/* 启动页的详情上弹面板：和菜单同一套亚克力，
+   只是圆角与阴影按弹层档位走。它只在打开期间存在，不参与页面过渡，
+   不会重现当初启动页常驻面板那种"切换时丢模糊"的问题。 */
+.pz-launch-details-popover {
   min-height: 0;
   overflow: hidden;
-}
-
-/* 启动页的设置 / 详情两个上弹面板：和菜单同一套亚克力，
-   只是圆角与阴影按弹层档位走。它们只在打开期间存在，不参与页面过渡，
-   不会重现当初启动页常驻面板那种"切换时丢模糊"的问题。 */
-.pz-launch-settings-popover,
-.pz-launch-details-popover {
   padding: 0.9rem 1rem;
   border: 1px solid var(--pz-line-strong);
   border-radius: var(--pz-radius-md);
@@ -2650,12 +3018,8 @@ body {
   scrollbar-gutter: stable;
 }
 
-/* 「设置 › 日志」：日志正文需要横向和纵向都留出空间。 */
-.pz-launcher-log-panel {
-  max-width: 72rem;
-}
-
-/* <pre> 默认不会自动换行；长路径必须强制在容器内折行。 */
+/* 「设置 › 百宝箱 › 启动器日志」：宽度跟随百宝箱卡片。
+   <pre> 默认不会自动换行；长路径必须强制在容器内折行。 */
 .pz-launcher-log-view {
   white-space: pre-wrap !important;
   overflow-wrap: anywhere !important;
@@ -6103,4 +6467,51 @@ body {
   transform: translateX(calc(3 * var(--pz-window-control-width) + 0.5rem - 0.75rem))
     translateY(1px)
     scale(0.98);
+}
+
+/* 模组安全扫描（静态体检）：每条模组一张卡片，左侧色条按结论区分。
+   2026-12-26 起这一节在「设置 › 实验性功能」页里（原来在模组管理侧栏的独立页）。 */
+.pz-mod-security-section {
+  padding: 0.7rem 0.9rem 0.9rem;
+}
+
+/* 说明 + 两个操作按钮一行；下面接进度条（.pz-jar-scan-progress）与报告列表。 */
+.pz-mod-security-bar {
+  padding-bottom: 0.1rem;
+}
+
+.pz-mod-security-section .pz-jar-scan-progress {
+  margin-top: 0.55rem;
+}
+
+.pz-mod-security-body {
+  margin-top: 0.6rem;
+}
+
+.pz-mod-security-item {
+  padding: 0.55rem 0.7rem;
+  border: 1px solid var(--pz-line-white);
+  border-radius: var(--pz-radius-md);
+  background: var(--pz-surface-card);
+  box-shadow: inset 3px 0 0 var(--pz-line);
+}
+
+.pz-mod-security-item[data-verdict="high"] {
+  border-color: var(--pz-tint-danger-line);
+  background: var(--pz-tint-danger);
+  box-shadow: inset 3px 0 0 var(--pz-tint-danger-line);
+}
+
+.pz-mod-security-item[data-verdict="review"] {
+  border-color: var(--pz-tint-warning-line);
+  background: var(--pz-tint-warning);
+  box-shadow: inset 3px 0 0 var(--pz-tint-warning-line-strong);
+}
+
+.pz-mod-security-item[data-verdict="notice"] {
+  box-shadow: inset 3px 0 0 var(--pz-accent-line);
+}
+
+.pz-mod-security-empty {
+  padding: 0.9rem 0.6rem 0.6rem;
 }

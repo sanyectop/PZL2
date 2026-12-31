@@ -335,7 +335,7 @@ function Outer() {
           style={{ left: launcherPos.x, top: launcherPos.y, width: launcherW, height: launcherH, transform: `scale(${scale})`, zIndex: launcherZ }}
         >
           <div className={`demo-window${maximized ? " is-maximized" : ""}`}>
-            <iframe key={iframeKey} ref={iframeRef} src="./app.html" title="PZManager" />
+            <iframe key={iframeKey} ref={iframeRef} src="./app.html" title="PZL2" />
           </div>
         </div>
       )}
@@ -355,14 +355,14 @@ function Outer() {
       )}
       {minimized && !closed && (
         <button className="demo-restore" onClick={() => { setMinimized(false); focusLauncher(); }} type="button">
-          ProjectZomboid Manager — 已最小化（演示），点击还原
+          PZL2 — 已最小化（演示），点击还原
         </button>
       )}
       {closed && (
         <div className="demo-closed">
           <div className="demo-closed-card">
-            <span className="demo-closed-brand">ProjectZomboid</span>
-            <span className="demo-closed-suffix">Manager</span>
+            <span className="demo-closed-brand">PZL2</span>
+            <span className="demo-closed-suffix">Plain Zomboid Launcher 2</span>
             <span className="demo-closed-note">窗口已关闭（演示环境）</span>
             <button
               className="demo-closed-reopen"

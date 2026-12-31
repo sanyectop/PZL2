@@ -216,7 +216,7 @@ mod tests {
     fn builds_status_from_feed_json() {
         let feed = serde_json::from_str::<LauncherUpdateFeed>(
             r#"{
-                "name": "PZManager",
+                "name": "PZL2",
                 "version": "9.9.999999",
                 "pubDate": "2026-10-25",
                 "notes": "测试更新说明",
