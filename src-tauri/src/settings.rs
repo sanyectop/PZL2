@@ -156,6 +156,7 @@ pub(crate) fn load_app_settings_at(path: &Path) -> Result<AppSettings, String> {
         settings.jar_mod_use_disk_state_on_startup = default_jar_mod_use_disk_state_on_startup();
         settings.version_parallel = crate::default_version_parallel_enabled();
         settings.version_include_mods = crate::default_version_parallel_enabled();
+        settings.new_launch_screen = crate::default_new_launch_screen();
         return Ok(settings);
     }
     let content = fs::read_to_string(path).map_err(|error| format!("读取应用设置失败: {error}"))?;
@@ -599,7 +600,7 @@ pub(crate) fn save_overlay_background_color(value: String) -> Result<(), String>
     Ok(())
 }
 
-/// 「通用 › 新启动界面（实验性）」：只落盘，下一次覆盖层会话开始时生效。
+/// 「通用 › 新启动界面」：只落盘，下一次覆盖层会话开始时生效。
 #[tauri::command]
 pub(crate) fn save_new_launch_screen(enabled: bool) -> Result<(), String> {
     update_app_settings(|settings| settings.new_launch_screen = enabled)?;
@@ -705,11 +706,12 @@ pub(crate) fn save_memory_limit(memory_mb: u64) -> Result<(), String> {
         }
         configs
     };
-    // Steam 启动项里的 agent 按当前方案处理：方案 = 不使用加载器时**摘掉**，
-    // 否则改一次内存上限就会把 -agentlib:zbNative 偷偷写回 Steam 配置。
+    // Steam 启动项与游戏启动文件里的 agent 按「当前方案 + 加载器是否真的装好」处理：
+    // 方案 = 不使用加载器、或选了 ZombieBuddy 但游戏目录缺加载器文件时**摘掉**旧 agent，
+    // 否则改一次内存上限就会把 -agentlib:zbNative 偷偷写回去（加载器缺失时启动即闪退）。
     // 方案读取放在 update_app_settings 的锁内（读改写一体的旧写法在这里等价，
     // 但统一走锁，避免 async 命令与主线程的同步 save_* 竞争）。
-    let policy_agent = {
+    let scheme = {
         let path = app_settings_path()?;
         let _guard = SETTINGS_LOCK
             .lock()
@@ -721,18 +723,17 @@ pub(crate) fn save_memory_limit(memory_mb: u64) -> Result<(), String> {
             .unwrap_or_else(|| DEFAULT_MOD_LOADER_SCHEME.to_string())
         // guard 在此 drop
     };
+    let effective_agent = effective_loader_policy_agent(&scheme);
     if !steam_configs.is_empty() {
         patch_steam_launch_options_at_paths(
             &steam_configs,
             Some(memory_mb),
             &[],
-            normalize_mod_loader_scheme(&policy_agent)
-                .as_deref()
-                .and_then(mod_loader_policy_agent),
+            effective_agent,
         )?;
     }
     // 同一份内存上限也写进游戏目录的 JSON / BAT，避免那里残留的旧 -Xmx 覆盖设置。
-    force_zombie_buddy_policy(Some(memory_mb))?;
+    apply_launch_loader(Some(memory_mb), effective_agent, None)?;
     update_app_settings(|settings| settings.memory_limit_mb = Some(memory_mb))?;
     Ok(())
 }

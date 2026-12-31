@@ -77,6 +77,17 @@ test("passes editable launch arguments from the details menu to the launcher", (
     rustSource,
     /apply_launch_loader\(\s*Some\(memory_mb\),\s*policy_agent,\s*fast_launch_agent\.as_deref\(\),?\s*\)/,
   );
+  // 加载器 agent 只在「方案选 ZombieBuddy 且游戏目录里真的装了加载器」时注入；
+  // 否则摘掉旧 agent（避免 JVM 加载不存在的 zbNative 启动即闪退），改内存上限也一样。
+  assert.match(rustSource, /fn zombie_buddy_loader_files_present\(game_path: &Path\) -> bool/);
+  assert.match(rustSource, /fn loader_policy_agent_for_game\(/);
+  assert.match(rustSource, /let policy_agent = effective_loader_policy_agent\(&scheme\);/);
+  assert.match(rustSource, /let effective_agent = effective_loader_policy_agent\(&scheme\);/);
+  assert.match(rustSource, /apply_launch_loader\(Some\(memory_mb\), effective_agent, None\)\?;/);
+  // Steam 启动优先直接调 steam.exe -applaunch，失败再回退 steam:// 协议。
+  assert.match(rustSource, /fn spawn_steam_launch\(\) -> io::Result<std::process::Child>/);
+  assert.match(rustSource, /command\.args\(\["-applaunch", PROJECT_ZOMBOID_APP_ID\]\)/);
+  assert.match(rustSource, /spawn_steam_launch\(\)/);
   // 极速启动（实验性）：`-agentpath:` 只能在「开关打开 + 方案是 ZombieBuddy + DLL 真的存在」
   // 时写进游戏启动文件；否则必须传 None 把它摘掉（指向不存在的文件会让 JVM 直接起不来）。
   assert.match(appSource, /fastLaunchDllPath: overlayDllPath\.trim\(\) \|\| null/);

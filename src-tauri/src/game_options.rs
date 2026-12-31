@@ -122,6 +122,41 @@ pub(crate) fn split_option_line(line: &str) -> Option<(String, String)> {
     Some((key.to_string(), value.strip_prefix(' ').unwrap_or(value).to_string()))
 }
 
+/// 游戏显示模式（设置 › 游戏设置里的「全屏 / 无边框窗口」两项）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum GameDisplayMode {
+    Windowed,
+    Borderless,
+    Fullscreen,
+}
+
+/// 从 options.ini 内容判定显示模式，判定顺序与 DLL 保持一致：
+/// `borderless=true`（无边框，无论 fullScreen）优先；`fullScreen=true && borderless!=true`
+/// 为真全屏；其余为窗口模式。
+pub(crate) fn display_mode_from_options_ini(content: &str) -> GameDisplayMode {
+    let document = GameOptionsDocument::parse(content);
+    let is_true = |key: &str| {
+        document
+            .get(key)
+            .is_some_and(|value| value.trim().eq_ignore_ascii_case("true"))
+    };
+    if is_true("borderless") {
+        GameDisplayMode::Borderless
+    } else if is_true("fullScreen") {
+        GameDisplayMode::Fullscreen
+    } else {
+        GameDisplayMode::Windowed
+    }
+}
+
+/// 读取 `%USERPROFILE%\Zomboid\options.ini` 当前声明的显示模式；
+/// 文件不存在或读取失败返回 None（调用方按未知处理）。
+pub(crate) fn game_display_mode() -> Option<GameDisplayMode> {
+    let path = game_options_path().ok()?;
+    let bytes = fs::read(path).ok()?;
+    Some(display_mode_from_options_ini(&decode_options_bytes(&bytes)))
+}
+
 /// 读整份文件；不存在时返回空文档（新建）。
 fn read_document(path: &Path) -> Result<(GameOptionsDocument, bool), String> {
     match fs::read(path) {
@@ -306,6 +341,38 @@ mod tests {
         let doc = GameOptionsDocument::parse("\u{feff}version=8");
         assert_eq!(doc.get("version").as_deref(), Some("8"));
         assert_eq!(doc.render(), "version=8");
+    }
+
+    #[test]
+    fn maps_fullscreen_options_to_display_mode() {
+        use super::{display_mode_from_options_ini, GameDisplayMode};
+        assert_eq!(
+            display_mode_from_options_ini("fullScreen=false\nborderless=false\n"),
+            GameDisplayMode::Windowed
+        );
+        assert_eq!(
+            display_mode_from_options_ini("fullScreen=true\nborderless=false\n"),
+            GameDisplayMode::Fullscreen
+        );
+        // 无边框优先：无论 fullScreen 是否为 true
+        assert_eq!(
+            display_mode_from_options_ini("fullScreen=true\nborderless=true\n"),
+            GameDisplayMode::Borderless
+        );
+        assert_eq!(
+            display_mode_from_options_ini("fullScreen=false\nborderless=true\n"),
+            GameDisplayMode::Borderless
+        );
+        // 缺键等价于 false（窗口模式）
+        assert_eq!(
+            display_mode_from_options_ini("version=8\n"),
+            GameDisplayMode::Windowed
+        );
+        // 值大小写 / 首尾空白容忍
+        assert_eq!(
+            display_mode_from_options_ini("fullScreen= TRUE \n"),
+            GameDisplayMode::Fullscreen
+        );
     }
 }
 

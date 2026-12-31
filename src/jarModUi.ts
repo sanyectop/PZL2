@@ -23,33 +23,56 @@ type JarModConflictInput = {
   }>;
 };
 
+/** 按共享的「注解 + 方法名」分组，而不是两两比较所有已批准模组：
+ *  模组数量大（重复 JAR、几百上千条）时 O(n²) 会把界面卡死，这里按方法建桶后
+ *  只对真正共享同一方法的模组组合产生冲突，复杂度降到接近 O(全部方法数)。 */
 export function analyzeJarModConflicts(mods: JarModConflictInput[]): JarModConflict[] {
-  const approvedMods = mods.filter((mod) => mod.decision === true);
-  const conflicts: JarModConflict[] = [];
+  const buckets = new Map<
+    string,
+    { risk: JarModConflictRisk; annotation: string; methodName: string; modIds: string[] }
+  >();
 
-  for (let leftIndex = 0; leftIndex < approvedMods.length; leftIndex += 1) {
-    const left = approvedMods[leftIndex];
-    for (let rightIndex = leftIndex + 1; rightIndex < approvedMods.length; rightIndex += 1) {
-      const right = approvedMods[rightIndex];
-      const rightMethods = new Set(
-        right.patchMethods.map((patchMethod) => `${patchMethod.annotation}\u0000${patchMethod.methodName}`),
-      );
-
-      for (const leftMethod of left.patchMethods) {
-        const key = `${leftMethod.annotation}\u0000${leftMethod.methodName}`;
-        if (!rightMethods.has(key)) {
-          continue;
-        }
-
-        const risk = conflictRiskForAnnotation(leftMethod.annotation);
-        if (risk === null) {
-          continue;
-        }
-        conflicts.push({
+  for (const mod of mods) {
+    if (mod.decision !== true) {
+      continue;
+    }
+    const seenInMod = new Set<string>();
+    for (const patchMethod of mod.patchMethods) {
+      const risk = conflictRiskForAnnotation(patchMethod.annotation);
+      if (risk === null) {
+        continue;
+      }
+      const key = `${patchMethod.annotation}\u0000${patchMethod.methodName}`;
+      if (seenInMod.has(key)) {
+        continue;
+      }
+      seenInMod.add(key);
+      let bucket = buckets.get(key);
+      if (!bucket) {
+        bucket = {
           risk,
-          annotation: leftMethod.annotation,
-          methodName: leftMethod.methodName,
-          modIds: [left.id, right.id],
+          annotation: patchMethod.annotation,
+          methodName: patchMethod.methodName,
+          modIds: [],
+        };
+        buckets.set(key, bucket);
+      }
+      bucket.modIds.push(mod.id);
+    }
+  }
+
+  const conflicts: JarModConflict[] = [];
+  for (const bucket of buckets.values()) {
+    if (bucket.modIds.length < 2) {
+      continue;
+    }
+    for (let leftIndex = 0; leftIndex < bucket.modIds.length; leftIndex += 1) {
+      for (let rightIndex = leftIndex + 1; rightIndex < bucket.modIds.length; rightIndex += 1) {
+        conflicts.push({
+          risk: bucket.risk,
+          annotation: bucket.annotation,
+          methodName: bucket.methodName,
+          modIds: [bucket.modIds[leftIndex], bucket.modIds[rightIndex]],
         });
       }
     }

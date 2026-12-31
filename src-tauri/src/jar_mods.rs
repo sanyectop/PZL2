@@ -641,9 +641,36 @@ pub(crate) fn sync_jar_mod_state_on_startup(
     Ok(changed)
 }
 
+/// 去重用的规范路径键：统一分隔符与大小写，并折叠 `.` / `..` 段。
+///
+/// `mod.info` 里写 `javaJarFile=../libs/X.jar` 时，同一份 jar 从不同版本目录解析出来
+/// 的原始字符串不同（`41\../libs/X.jar` vs `42\../libs/X.jar`），但其实是同一个文件；
+/// 不折叠就会在 JAR 模组列表里出现重复条目。
+pub(crate) fn normalized_jar_path_key(path: &Path) -> String {
+    let raw = path.to_string_lossy().replace('/', "\\");
+    let mut parts: Vec<String> = Vec::new();
+    for segment in raw.split('\\') {
+        match segment {
+            "" => {
+                if parts.is_empty() {
+                    parts.push(String::new());
+                }
+            }
+            "." => {}
+            ".." => {
+                if parts.len() > 1 {
+                    parts.pop();
+                }
+            }
+            value => parts.push(value.to_ascii_lowercase()),
+        }
+    }
+    parts.join("\\")
+}
+
 pub(crate) fn jar_scan_candidates(roots: &[PathBuf]) -> Vec<(PathBuf, JavaModInfo, Option<u64>)> {
-    let mut candidates = Vec::new();
-    let mut seen = HashSet::new();
+    let mut candidates: Vec<(PathBuf, JavaModInfo, Option<u64>)> = Vec::new();
+    let mut seen: HashMap<String, usize> = HashMap::new();
 
     for root in roots {
         for info_path in discover_mod_info_files(root) {
@@ -653,22 +680,28 @@ pub(crate) fn jar_scan_candidates(roots: &[PathBuf]) -> Vec<(PathBuf, JavaModInf
             let Some(info) = parse_java_mod_info(&content) else {
                 continue;
             };
-            let Some(jar_path) = mod_jar_path(&info_path, &info) else {
-                continue;
-            };
-            let key = (
-                jar_path.to_string_lossy().to_ascii_lowercase(),
-                info.package_name.clone(),
-            );
-            if !seen.insert(key) {
-                continue;
-            }
             let workshop_id = workshop_id_from_info_path(&info_path);
             // 加载器本体不进「JAR 模组」列表（它是方案本身，不是可审批的模组），
             // 但它的补丁类必须进极速启动缓存，见 `zombie_buddy_loader_cache_mod_at`。
             if workshop_id == Some(ZOMBIE_BUDDY_WORKSHOP_ID) {
                 continue;
             }
+            let Some(jar_path) = mod_jar_path(&info_path, &info) else {
+                continue;
+            };
+            let key = format!(
+                "{}\0{}",
+                normalized_jar_path_key(&jar_path),
+                info.package_name.to_ascii_lowercase()
+            );
+            if let Some(&index) = seen.get(&key) {
+                // 同一份 jar 既有 mod.info 又有 mod.info.disabled 副本时，优先保留启用的那份。
+                if !jar_info_is_enabled(&candidates[index].0) && jar_info_is_enabled(&info_path) {
+                    candidates[index] = (info_path, info, workshop_id);
+                }
+                continue;
+            }
+            seen.insert(key, candidates.len());
             candidates.push((info_path, info, workshop_id));
         }
     }

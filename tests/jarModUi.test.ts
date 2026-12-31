@@ -178,6 +178,17 @@ test("injection search box lives inside the conflict panel and filters both view
   assert.match(appSource, /游戏类引用：/);
 });
 
+test("JAR scan updates are batched and conflict analysis is memoized", () => {
+  // 扫描逐条推送批量刷新，避免成百上千个模组时每条事件都整页重渲染。
+  assert.match(appSource, /const SCAN_FLUSH_INTERVAL_MS = 80;/);
+  assert.match(appSource, /pendingItems\.set\(itemKey\(update\.item\), update\.item\)/);
+  assert.match(appSource, /const scheduleFlush = \(\) => \{/);
+  // 冲突分析只在开发者模式、扫描完成后用 useMemo 计算，不在每次渲染时无条件跑。
+  assert.match(appSource, /const jarModsForConflict = useMemo\(/);
+  assert.match(appSource, /jarMods && developerMode && !jarModsLoading/);
+  assert.match(appSource, /const jarModConflicts = useMemo\(/);
+});
+
 test("conflict rows keep their wrapped height inside the scroll list", () => {
   // 列表是带 max-height 的 flex 列：行若参与收缩会被压成单行高、换行文字压到下一行。
   const rowRule = cssSource.slice(

@@ -304,7 +304,8 @@ pub(crate) fn patch_json_launcher_with_agent(
     }
 
     // 方案选定的加载器：把它的 agent 参数归一化成 policy=allow-all，并且只保留一条。
-    // 方案是"不使用加载器"时整段跳过——用户没启用加载器，就不该被写进启动配置。
+    // 方案是"不使用加载器"（或加载器没装好）时必须把旧 agent 摘掉，否则 JSON 里残留的
+    // `-agentlib:zbNative` 仍会让 JVM 去加载不存在的加载器，游戏启动即闪退。
     if let Some(policy_agent) = policy_agent {
         let agent_indices = vm_args
             .iter()
@@ -328,7 +329,20 @@ pub(crate) fn patch_json_launcher_with_agent(
             vm_args.insert(0, serde_json::Value::String(policy_agent.to_string()));
             changed = true;
         }
+    } else {
+        let original_length = vm_args.len();
+        vm_args.retain(|arg| {
+            arg.as_str()
+                .is_none_or(|value| !is_zombie_buddy_agent_token(value.trim()))
+        });
+        changed |= vm_args.len() != original_length;
     }
+
+    // 裸 `--` 一律摘掉：B42 自带 Zulu 25 JRE 报 "Unrecognized option: --" 拒绝创建 JVM
+    // （与 Steam LaunchOptions 的清理保持一致；旧版本或手改残留会让游戏秒退）。
+    let original_length = vm_args.len();
+    vm_args.retain(|arg| arg.as_str() != Some("--"));
+    changed |= vm_args.len() != original_length;
 
     // 极速启动的 JVMTI agent：写进 `vmArgs` 末尾（不抢 ZombieBuddy agent 的"必须在最前"位置）。
     // 只有确认 vmArgs 全是字符串时才改写，避免破坏用户手写的嵌套结构。
@@ -482,10 +496,14 @@ pub(crate) fn patch_batch_with_agent(
                     tokens.insert(insert_at, target);
                 }
             }
-            // 方案启用加载器时把它的 agent 归一化；不使用加载器时整段跳过。
+            // 方案启用加载器时把它的 agent 归一化；不使用加载器（或加载器没装好）时摘掉旧 agent。
             if let Some(policy_agent) = policy_agent {
                 normalize_loader_agent_tokens(&mut tokens, policy_agent);
+            } else {
+                strip_loader_agent_tokens(&mut tokens);
             }
+            // 裸 `--` 与 Steam LaunchOptions 一样一律摘掉（Zulu 25 不认这个参数）。
+            tokens.retain(|token| token != "--");
             // 极速启动的 `-agentpath:`（也负责"摘掉旧的"这条路径）。
             normalize_fast_launch_agent_tokens(&mut tokens, fast_launch_agent);
             let updated_options = tokens.join(" ");

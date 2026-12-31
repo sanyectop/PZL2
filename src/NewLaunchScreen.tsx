@@ -6,6 +6,7 @@ import "./NewLaunchScreen.css";
 type NewLaunchScreenState = {
   active: boolean;
   prewarmed: boolean;
+  holding: boolean;
   phase: string;
   progress: number;
   hasProgress: boolean;
@@ -19,6 +20,7 @@ type NewLaunchScreenState = {
 const INITIAL_STATE: NewLaunchScreenState = {
   active: false,
   prewarmed: false,
+  holding: false,
   phase: "准备中",
   progress: 0,
   hasProgress: false,
@@ -39,7 +41,7 @@ function formatElapsed(ms: number): string {
 }
 
 /**
- * 「新启动界面（实验性）」的后台 HTML 页面。
+ * 新启动界面的后台 HTML 页面。
  *
  * 由 `new_launch_screen.rs` 在一个屏幕外的 WebView2 窗口里加载
  * （`index.html?overlay=loading`），画面经 DWM 缩略图合成到游戏窗口客户区。
@@ -51,7 +53,7 @@ export default function NewLaunchScreen() {
   const [backendError, setBackendError] = useState<string | null>(null);
 
   useEffect(() => {
-    // 可行性验证：后台 HTML 页真正加载/渲染成功时在 launcher.log 里留一条记录。
+    // 后台 HTML 页真正加载/渲染成功时在 launcher.log 里留一条记录。
     void invoke("log_frontend_message", {
       level: "info",
       message: "[新启动界面] 后台 WebView2 HTML 页已渲染",
@@ -89,19 +91,11 @@ export default function NewLaunchScreen() {
   }, []);
 
   const percent = Math.round(state.progress * 100);
-  const statusText = backendError
+  const subphase = backendError
     ? `状态读取失败：${backendError}`
-    : state.active
-      ? "后台 WebView2 渲染中 · DWM 缩略图合成"
-      : state.prewarmed
-        ? "后台已预启动 · 等待游戏进程"
-        : "等待覆盖层会话";
-  const statusState = backendError ? "error" : state.active ? "online" : "idle";
-  const subphase = state.hasProgress
-    ? `ZombieBuddy 注入进度 ${percent}%`
-    : state.prewarmed && !state.active
-      ? "后台页面已预启动，等待游戏进程…"
-      : "等待 ZombieBuddy 输出进度…";
+    : state.holding
+      ? "正在进入游戏…"
+      : "正在准备游戏启动…";
 
   return (
     <div className="nls-root">
@@ -110,19 +104,18 @@ export default function NewLaunchScreen() {
           <img className="nls-brand-logo" src={LOGO_SRC} alt="" width={28} height={28} />
           <span className="nls-brand-name">Plain Zomboid Launcher 2</span>
         </div>
-        <span className="nls-tag">新启动界面 · 实验性</span>
       </header>
 
       <main className="nls-main">
         <img className="nls-logo" src={LOGO_SRC} alt="" width={64} height={64} />
         <h1 className="nls-phase">{state.phase}</h1>
-        <p className="nls-subphase">{subphase}</p>
+        <p className={`nls-subphase${backendError ? " is-error" : ""}`}>{subphase}</p>
 
         <div
           className="nls-progress"
           data-indeterminate={state.hasProgress ? "false" : "true"}
           role="progressbar"
-          aria-label="ZombieBuddy 注入进度"
+          aria-label="游戏加载进度"
           aria-valuemin={0}
           aria-valuemax={100}
           aria-valuenow={state.hasProgress ? percent : undefined}
@@ -161,18 +154,6 @@ export default function NewLaunchScreen() {
           ))
         )}
       </section>
-
-      <footer className="nls-footer">
-        <span className="nls-status">
-          <i className="nls-status-dot" data-state={statusState} aria-hidden="true" />
-          <span className="nls-status-text" data-state={statusState}>
-            {statusText}
-          </span>
-        </span>
-        <span className="nls-footer-meta">
-          {state.pid ? `游戏 PID ${state.pid}` : "等待游戏进程"} · 背景色 {state.background}
-        </span>
-      </footer>
     </div>
   );
 }

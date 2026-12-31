@@ -102,6 +102,69 @@ fn normalize_mod_loader_scheme(scheme: &str) -> Option<String> {
         .map(|candidate| (*candidate).to_string())
 }
 
+/// 游戏目录里是否装好了 ZombieBuddy 的核心文件（判定条件与 `zombie_buddy_status` 一致）。
+pub(crate) fn zombie_buddy_loader_files_present(game_path: &Path) -> bool {
+    game_path.join("zbNative.dll").is_file() && game_path.join("ZombieBuddy.jar").is_file()
+}
+
+/// 按方案与游戏目录解析真正应该注入的加载器 agent：
+/// 方案选了 ZombieBuddy，但游戏目录里根本没有 `zbNative.dll` / `ZombieBuddy.jar` 时
+/// 返回 None —— 绝不能把一个加载不出来的 agent 写进启动配置，否则 JVM 在启动最早期
+/// 找不到 agent 库就直接退出（用户看到的就是「点启动游戏闪退」）。
+pub(crate) fn loader_policy_agent_for_game(
+    scheme: &str,
+    game_path: Option<&Path>,
+) -> Option<&'static str> {
+    let scheme = normalize_mod_loader_scheme(scheme)?;
+    let agent = mod_loader_policy_agent(&scheme)?;
+    if scheme == "zombieBuddy" && !game_path.is_some_and(zombie_buddy_loader_files_present) {
+        return None;
+    }
+    Some(agent)
+}
+
+/// 当前设置与当前游戏目录下实际生效的加载器 agent。
+pub(crate) fn effective_loader_policy_agent(scheme: &str) -> Option<&'static str> {
+    loader_policy_agent_for_game(scheme, project_zomboid_install_path().as_deref())
+}
+
+/// Steam 启动：优先直接调 Steam 客户端 `steam.exe -applaunch <appid>`；
+/// 找不到 steam.exe（或它启动失败）时再回退 `steam://rungameid/<appid>` 协议。
+/// 协议关联损坏 / Steam 未注册时 `cmd start steam://...` 会静默无事发生，
+/// 直接调 steam.exe 可以同时拉起 Steam 客户端和游戏（2026-12-29 用户反馈）。
+#[cfg(windows)]
+fn spawn_steam_launch() -> io::Result<std::process::Child> {
+    if let Some(steam_exe) = steam_executable_from_roots(&steam_roots()) {
+        let mut command = Command::new(&steam_exe);
+        command.args(["-applaunch", PROJECT_ZOMBOID_APP_ID]);
+        if let Some(directory) = steam_exe.parent() {
+            command.current_dir(directory);
+        }
+        match command.spawn() {
+            Ok(child) => {
+                launcher_log::info(&format!(
+                    "已通过 Steam 客户端拉起游戏：{} -applaunch {}",
+                    steam_exe.display(),
+                    PROJECT_ZOMBOID_APP_ID
+                ));
+                return Ok(child);
+            }
+            Err(error) => launcher_log::warn(&format!(
+                "直接调用 Steam 客户端失败（{}）：{error}，改用 steam:// 协议。",
+                steam_exe.display()
+            )),
+        }
+    }
+    Command::new("cmd")
+        .args([
+            "/C",
+            "start",
+            "",
+            &format!("steam://rungameid/{PROJECT_ZOMBOID_APP_ID}"),
+        ])
+        .spawn()
+}
+
 
 // Learn more about Tauri commands at https://tauri.app/develop/calling-rust/
 
@@ -243,9 +306,9 @@ struct AppSettings {
     launch_arguments: Vec<String>,
     /// 覆盖层背景色（`#RRGGBB`）。缺失 = 默认纯红；启动器写状态文件时下发给 DLL。
     overlay_background_color: Option<String>,
-    /// 「通用 › 新启动界面（实验性）」：后台 WebView2 窗口渲染 HTML 加载页，
-    /// 通过 DWM 缩略图合成到游戏窗口客户区。缺失 / false = 用原有 DLL 覆盖层界面。
-    #[serde(default)]
+    /// 「通用 › 新启动界面」：后台 WebView2 窗口渲染 HTML 加载页，
+    /// 通过 DWM 缩略图合成到游戏窗口客户区。缺失 = 默认开启；真全屏回退原有覆盖层界面。
+    #[serde(default = "default_new_launch_screen")]
     new_launch_screen: bool,
     /// 「模组加载器方案」（`zombieBuddy` / `none`），决定启动前要不要挂加载器 agent。
     mod_loader_scheme: Option<String>,
@@ -358,6 +421,11 @@ pub(crate) fn default_jar_mod_use_disk_state_on_startup() -> bool {
 
 /// 新装 / 老设置文件缺少该字段时，默认「启动游戏自动暂停音乐」为开。
 pub(crate) fn default_pause_music_on_launch() -> bool {
+    true
+}
+
+/// 新装 / 老设置文件缺少该字段时，默认开启新启动界面。
+pub(crate) fn default_new_launch_screen() -> bool {
     true
 }
 
@@ -2682,6 +2750,7 @@ fn apply_launch_loader(
 
 /// 无条件按 ZombieBuddy 方案改写（显式动作与历史调用点）。
 #[cfg(windows)]
+#[allow(dead_code)]
 fn force_zombie_buddy_policy(memory_mb: Option<u64>) -> Result<bool, String> {
     apply_launch_loader(memory_mb, Some(ZOMBIE_BUDDY_POLICY_AGENT), None)
 }
@@ -2696,6 +2765,7 @@ fn apply_launch_loader(
 }
 
 #[cfg(not(windows))]
+#[allow(dead_code)]
 fn force_zombie_buddy_policy(memory_mb: Option<u64>) -> Result<bool, String> {
     Ok(false)
 }
@@ -3195,7 +3265,14 @@ fn launch_project_zomboid_reporting(
             .and_then(|settings| settings.mod_loader_scheme.clone())
             .and_then(|value| normalize_mod_loader_scheme(&value))
             .unwrap_or_else(|| DEFAULT_MOD_LOADER_SCHEME.to_string());
-        let policy_agent = mod_loader_policy_agent(&scheme);
+        let policy_agent = effective_loader_policy_agent(&scheme);
+        let loader_missing = policy_agent.is_none() && mod_loader_policy_agent(&scheme).is_some();
+        if loader_missing {
+            launcher_log::warn(
+                "模组加载器方案为 ZombieBuddy，但游戏目录缺少 zbNative.dll 或 ZombieBuddy.jar；\
+                 本次启动不注入加载器 agent，按原版方式启动（避免 JVM 加载 agent 失败导致启动即闪退）。",
+            );
+        }
 
         // 自动加入服务器（实验性）：只认「开关打开 + 地址合法」的配置，坏地址按未配置处理。
         let auto_join_target = settings
@@ -3496,14 +3573,7 @@ fn launch_project_zomboid_reporting(
                 .stderr(Stdio::piped())
                 .spawn()
         } else {
-            Command::new("cmd")
-                .args([
-                    "/C",
-                    "start",
-                    "",
-                    &format!("steam://rungameid/{PROJECT_ZOMBOID_APP_ID}"),
-                ])
-                .spawn()
+            spawn_steam_launch()
         };
         match launch_result {
             Ok(mut child) => {
@@ -3550,11 +3620,13 @@ fn launch_project_zomboid_reporting(
                         launcher_log::warn(&format!("创建离线映射清理线程失败：{error}"));
                     }
                 }
-                // 返回值给前端拼成功提示：离线启动时带上工坊映射结果。
+                // 返回值给前端拼成功提示：离线启动时带上工坊映射结果；加载器没装时明确告知。
                 let message = if from_files {
                     offline_note
+                } else if loader_missing {
+                    "未检测到 ZombieBuddy，本次按原版方式启动（未注入加载器）。".to_string()
                 } else {
-                    "已发送 Steam 启动请求。".to_string()
+                    String::new()
                 };
                 launcher_log::info(if from_files {
                     "已从游戏文件启动游戏。"

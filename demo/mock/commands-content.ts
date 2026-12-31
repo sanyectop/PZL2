@@ -241,6 +241,33 @@ export async function fetchLauncherAnnouncements(): Promise<unknown> {
     enabled: true,
     announcements: [
       {
+        id: "new-year-2027",
+        segments: [
+          {
+            type: "icon",
+            text: "",
+            color: null,
+            src: null,
+            svg: "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path fill='#FFD166' d='M12 1.8l2.3 6.5 6.9 1.9-5.9 4 2.6 6.7L12 16.3l-5.9 4.6 2.6-6.7-5.9-4 6.9-1.9z'/><circle cx='20' cy='4' r='1.4' fill='#FF8A8A'/><circle cx='4.2' cy='4.6' r='1' fill='#74B9FF'/></svg>",
+            alt: "元旦",
+          },
+          { type: "text", text: "元旦快乐，新年将至！", color: "red", src: null, svg: null, alt: null },
+          { type: "text", text: "感谢大家一路相伴，愿新的一年里", color: null, src: null, svg: null, alt: null },
+          { type: "text", text: "平安喜乐", color: "yellow", src: null, svg: null, alt: null },
+          { type: "text", text: "、", color: null, src: null, svg: null, alt: null },
+          { type: "text", text: "万事顺遂", color: "blue", src: null, svg: null, alt: null },
+          { type: "text", text: "，每次启动都有好心情！", color: null, src: null, svg: null, alt: null },
+          {
+            type: "icon",
+            text: "",
+            color: null,
+            src: null,
+            svg: "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path fill='none' stroke='#74B9FF' stroke-width='1.6' stroke-linecap='round' d='M12 2.5v19M3.8 7.2l16.4 9.6M3.8 16.8l16.4-9.6M9.2 3.8l5.6 16.4M14.8 3.8L9.2 20.2'/></svg>",
+            alt: "雪花",
+          },
+        ],
+      },
+      {
         id: "changelog-1.8.261206-highlights",
         segments: [
           {

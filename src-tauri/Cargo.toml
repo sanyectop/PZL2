@@ -1,6 +1,6 @@
 [package]
 name = "pzmanager"
-version = "1.8.261206"
+version = "2.0.0"
 description = "Project Zomboid launcher + mod manager"
 authors = ["叁葉 (sanyectop)"]
 license = "GPL-3.0-or-later"

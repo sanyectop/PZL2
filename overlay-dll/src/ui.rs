@@ -68,6 +68,11 @@ const BACKGROUND_REDRAW_INTERVAL: Duration = Duration::from_millis(200);
 /// DLL 可能随 JVM 极速启动提前加载，游戏窗口晚几秒出现是正常的；
 /// 超过这个时长仍找不到窗口才记日志，避免把正常等待当成故障。
 const WINDOW_FIND_WARN_DELAY: Duration = Duration::from_secs(15);
+/// 会话结束后，DWM 缩略图最多再保留这么久等游戏呈现新帧：
+/// 旧覆盖层停止绘制后，最后一张 GDI 画面会留在窗口表面，直到游戏自己换帧
+/// （主菜单/过场第一帧）才被顶掉；新缩略图要等到同一刻再注销，两者的撤下时机才一致。
+/// 超时只作兜底（游戏不换帧/换帧路径未被挂钩时），避免缩略图永远压在画面上。
+const SHUTDOWN_HOLD_TIMEOUT: Duration = Duration::from_secs(15);
 
 /// GL 纹理版本号（内容变化时自增），供 hook 判断是否需要重新上传。
 pub static IMAGE_VERSION: AtomicU64 = AtomicU64::new(0);
@@ -118,6 +123,16 @@ fn now_ms() -> u64 {
 
 /// 最近一次换帧所在窗口的设备上下文（0 = 还没换过帧），见 [`swap_hdc_window`]。
 static SWAP_HDC: AtomicUsize = AtomicUsize::new(0);
+/// 新启动界面接管显示（启用新启动界面 + 游戏为非全屏）时为 true：
+/// 旧覆盖层完全停画（不建图、不 BitBlt、GL 不铺底、不抢前台重绘），只显示 DWM 缩略图。
+static LEGACY_OVERLAY_SUPPRESSED: AtomicBool = AtomicBool::new(false);
+/// 「旧覆盖层已隐藏」日志只记一次。
+static LEGACY_SUPPRESS_LOGGED: AtomicBool = AtomicBool::new(false);
+
+/// 供 GL Hook 查询：本轮是否已隐藏旧覆盖层（新启动界面接管显示）。
+pub fn legacy_overlay_suppressed() -> bool {
+    LEGACY_OVERLAY_SUPPRESSED.load(Ordering::Acquire)
+}
 
 /// hook 每帧调用：记录换帧时间、累加计数，并记下这次换帧所在的 HDC。
 pub fn note_swap(hdc: usize) {
@@ -259,6 +274,12 @@ struct UiState {
     thumbnail_size: (i32, i32),
     /// DwmRegisterThumbnail 失败日志只记一次。
     thumbnail_fail_logged: bool,
+    /// 已收到停止请求：旧覆盖层立即停画，DWM 缩略图暂留到游戏呈现下一帧。
+    shutdown_requested: bool,
+    /// 收到停止请求那一刻的换帧计数；游戏换帧计数超过它即说明新帧已经呈现。
+    shutdown_swap_mark: u64,
+    /// 收到停止请求的时刻（用于缩略图暂留超时兜底）。
+    shutdown_at: Instant,
 }
 
 // SAFETY: 上面保存的都是 GDI 句柄/内存地址，只在 UI 线程与渲染线程里受锁保护地使用。
@@ -306,6 +327,9 @@ fn state() -> &'static Mutex<UiState> {
             thumbnail: 0,
             thumbnail_size: (0, 0),
             thumbnail_fail_logged: false,
+            shutdown_requested: false,
+            shutdown_swap_mark: 0,
+            shutdown_at: Instant::now(),
         })
     })
 }
@@ -350,6 +374,31 @@ pub fn stop() {
     if let Ok(mut ui) = state().lock() {
         ui.running = false;
     }
+}
+
+/// 请求停止：旧覆盖层立即停止更新/绘制，但若 DWM 缩略图正在显示，则把它保留到
+/// 游戏呈现下一帧再注销——旧覆盖层的最后一帧也是被游戏这一帧顶掉的，两者同时撤下。
+pub fn begin_shutdown() {
+    if let Ok(mut ui) = state().lock() {
+        if !ui.running || ui.shutdown_requested {
+            return;
+        }
+        if ui.thumbnail == 0 {
+            ui.running = false;
+            return;
+        }
+        ui.shutdown_requested = true;
+        ui.shutdown_swap_mark = SWAP_COUNT.load(Ordering::Acquire);
+        ui.shutdown_at = Instant::now();
+        crate::log_ui(
+            "新启动界面：会话结束，DWM 缩略图暂留到游戏呈现下一帧（与旧覆盖层最后一帧同一时机撤下）。",
+        );
+    }
+}
+
+/// 界面线程是否仍在运行（`shutdown_overlay` 等它走完缩略图暂留再摘 Hook）。
+pub fn is_running() -> bool {
+    state().lock().map(|ui| ui.running).unwrap_or(false)
 }
 
 fn run(game_pid: u32) {
@@ -431,6 +480,53 @@ fn run(game_pid: u32) {
             break;
         }
 
+        // 会话已结束：旧覆盖层不再更新/绘制（最后一次 GDI 画面留在窗口表面），
+        // 只保留 DWM 缩略图压在上面；等游戏自己呈现下一帧（旧画面被顶掉的那一帧）
+        // 或兜底超时/源窗口失效后注销缩略图，与旧覆盖层的撤下时机保持一致。
+        let hold_thumbnail = match state().lock() {
+            Ok(mut ui) => {
+                if !ui.shutdown_requested {
+                    None
+                } else if ui.thumbnail == 0 {
+                    ui.running = false;
+                    Some(false)
+                } else {
+                    let swap_seen = SWAP_COUNT.load(Ordering::Acquire) > ui.shutdown_swap_mark;
+                    let timed_out = ui.shutdown_at.elapsed() >= SHUTDOWN_HOLD_TIMEOUT;
+                    let source_dead = ui.html_source == 0
+                        || !unsafe {
+                            IsWindow(Some(HWND(ui.html_source as *mut c_void))).as_bool()
+                        };
+                    if swap_seen || timed_out || source_dead {
+                        let reason = if swap_seen {
+                            "游戏已呈现新帧"
+                        } else if source_dead {
+                            "HTML 源窗口已失效"
+                        } else {
+                            "等待游戏首帧超时"
+                        };
+                        release_thumbnail(&mut ui);
+                        ui.running = false;
+                        crate::log_ui(&format!(
+                            "新启动界面：{reason}，DWM 缩略图已注销（与旧覆盖层同一时机撤下）。"
+                        ));
+                        Some(false)
+                    } else {
+                        Some(true)
+                    }
+                }
+            }
+            Err(_) => None,
+        };
+        match hold_thumbnail {
+            Some(true) => {
+                std::thread::sleep(Duration::from_millis(15));
+                continue;
+            }
+            Some(false) => break,
+            None => {}
+        }
+
         let shutdown_reason = poll_overlay_sources(
             &mut console_reader,
             &mut console_key,
@@ -447,6 +543,24 @@ fn run(game_pid: u32) {
         let visible_window = find_game_window(game_pid);
         let visible = visible_window.is_some();
         let window = visible_window.or_else(|| swap_hdc_window(game_pid));
+        // 启动器只在非全屏模式下提供 html_source；此时若新启动界面接管，旧覆盖层彻底停画，
+        // 避免旧界面在缩略图注册前/注销后透出来。真全屏仍由旧覆盖层显示（启动器已禁用新界面）。
+        let covers_now = window
+            .map(|candidate| visible && window_covers_monitor(candidate))
+            .unwrap_or(false);
+        let true_fullscreen_now = blit_skip_for_fullscreen(covers_now, options_display_mode());
+        let html_requested = state()
+            .lock()
+            .ok()
+            .map(|ui| ui.html_source != 0)
+            .unwrap_or(false);
+        let suppress_legacy = html_requested && !true_fullscreen_now;
+        LEGACY_OVERLAY_SUPPRESSED.store(suppress_legacy, Ordering::Release);
+        if suppress_legacy && !LEGACY_SUPPRESS_LOGGED.swap(true, Ordering::Relaxed) {
+            crate::log_ui(
+                "新启动界面：游戏为非全屏且已启用新启动界面，旧覆盖层显示已关闭，仅显示 DWM 缩略图。",
+            );
+        }
         if let Some(window) = window {
             if visible {
                 if !WINDOW_FOUND.swap(true, Ordering::Relaxed) {
@@ -466,7 +580,9 @@ fn run(game_pid: u32) {
                 if !visible && ui.thumbnail != 0 {
                     release_thumbnail(&mut ui);
                 }
-                paint_to_window(&mut ui, window, font, logo_big, logo_small);
+                if !suppress_legacy {
+                    paint_to_window(&mut ui, window, font, logo_big, logo_small);
+                }
                 // 游戏最近在持续换帧时，GL 覆盖随每一帧出现，BitBlt 退场；
                 // 换帧停了（呈现间隙，或游戏不走被挂钩的换帧路径）就靠 BitBlt 维持界面。
                 // 真全屏例外：翻转模型下 GDI BitBlt 写入不可靠，可能只贴上
@@ -476,27 +592,29 @@ fn run(game_pid: u32) {
                 // 相同，BitBlt 可靠）——跳过它曾导致无边框下覆盖层完全不显示。
                 // 以上都只对正式找到的窗口做：按换帧 HDC 反查到的窗口可能还没显示，
                 // 往它上面贴图、抢前台都没有意义。
-                let covers = visible && window_covers_monitor(window);
-                let true_fullscreen = blit_skip_for_fullscreen(covers, options_display_mode());
+                let covers = covers_now;
+                let true_fullscreen = true_fullscreen_now;
                 if visible {
-                    if !swap_recently(500) && !true_fullscreen {
-                        blit_to_window(&ui, window);
-                    } else if covers
-                        && true_fullscreen
-                        && !FULLSCREEN_BLIT_NOTICE.swap(true, Ordering::Relaxed)
-                    {
-                        crate::log_ui(
-                            "检测到真全屏窗口（options.ini fullScreen=true 且未开无边框）：\
-                             GDI BitBlt 在翻转模型下不可靠，加载界面改由 GL 覆盖绘制\
-                             （换帧前显示游戏自己的画面）。",
-                        );
+                    if !suppress_legacy {
+                        if !swap_recently(500) && !true_fullscreen {
+                            blit_to_window(&ui, window);
+                        } else if covers
+                            && true_fullscreen
+                            && !FULLSCREEN_BLIT_NOTICE.swap(true, Ordering::Relaxed)
+                        {
+                            crate::log_ui(
+                                "检测到真全屏窗口（options.ini fullScreen=true 且未开无边框）：\
+                                 GDI BitBlt 在翻转模型下不可靠，加载界面改由 GL 覆盖绘制\
+                                 （换帧前显示游戏自己的画面）。",
+                            );
+                        }
                     }
                     // 「新启动界面（实验性）」：把启动器后台 HTML 窗口经 DWM 缩略图
                     // 合成到游戏窗口客户区；真全屏时跳过，由上面的 GL/GDI 覆盖层显示。
                     sync_html_thumbnail(&mut ui, window, true_fullscreen);
                 }
                 // 埋点：界面图是否真的生成（红屏无字时这一行决定排查方向）。
-                if ui.width > 0 && ui.height > 0 && !ui.rgba.is_empty() {
+                if !suppress_legacy && ui.width > 0 && ui.height > 0 && !ui.rgba.is_empty() {
                     IMAGE_AVAILABLE.store(true, Ordering::Release);
                     if !IMAGE_READY_LOGGED.swap(true, Ordering::Relaxed) {
                         crate::log_ui(&format!(
@@ -549,7 +667,11 @@ fn run(game_pid: u32) {
         // 给启动器回写渲染速率（内部节流到 500ms）：没有 [ZB] 输出时启动器靠它收尾。
         report_render_activity();
 
-        std::thread::sleep(refresh_interval(image_available(), run_start.elapsed()));
+        // 隐藏旧覆盖层时不生成 DIB，不必走开局 5ms 快轮询；直接按正常 40ms 节奏刷新缩略图。
+        std::thread::sleep(refresh_interval(
+            image_available() || suppress_legacy,
+            run_start.elapsed(),
+        ));
     }
 
     if let Ok(mut ui) = state().lock() {

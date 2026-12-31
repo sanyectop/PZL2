@@ -511,6 +511,13 @@ mod overlay {
         }
 
         OVERLAY_ACTIVE.store(false, Ordering::Release);
+        crate::ui::begin_shutdown();
+        // 若 DWM 缩略图还在显示，Hook 需继续留在链上（只做转发）才能观察到游戏的第一帧，
+        // 等界面线程走完缩略图暂留再摘；超时由 ui 侧（SHUTDOWN_HOLD_TIMEOUT）兜底。
+        let hold_started = std::time::Instant::now();
+        while crate::ui::is_running() && hold_started.elapsed() < Duration::from_secs(18) {
+            std::thread::sleep(Duration::from_millis(20));
+        }
         crate::ui::stop();
         // 等可能正在执行的 hook 回调走完（回调本身极短）。
         std::thread::sleep(Duration::from_millis(300));
@@ -545,7 +552,7 @@ mod overlay {
     /// 包括同一帧里两条 swap 路径先后触发的情况（重复绘制只是多一次全屏四边形，
     /// 漏绘制则会把没有覆盖层的游戏画面呈现出来）。
     fn paint_red_while_active() {
-        if !OVERLAY_ACTIVE.load(Ordering::Acquire) {
+        if !OVERLAY_ACTIVE.load(Ordering::Acquire) || crate::ui::legacy_overlay_suppressed() {
             return;
         }
         PAINT_COUNT.fetch_add(1, Ordering::Relaxed);

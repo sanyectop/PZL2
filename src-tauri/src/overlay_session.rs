@@ -810,7 +810,7 @@ mod imp {
             if let Some(color) = &self.background_color {
                 text.push_str(&format!("bgcolor={color}\n"));
             }
-            // 「新启动界面（实验性）」：后台 HTML 源窗口句柄交给注入的 DLL，
+            // 「新启动界面」：后台 HTML 源窗口句柄交给注入的 DLL，
             // 由 DLL 在游戏进程内注册 DWM 缩略图（DWM 要求目标窗口属于调用进程）。
             if let Some(hwnd) = crate::new_launch_screen::source_hwnd() {
                 text.push_str(&format!("htmlsrc=0x{hwnd:X}\n"));
@@ -1022,7 +1022,7 @@ mod imp {
         // 「检测到游戏窗口」的这一刻：启动时长从这里起算，到检测到主菜单标记为止。
         let window_detected_at = Instant::now();
 
-        // 「新启动界面（实验性）」：设置开启时在后台开 WebView2 窗口渲染 HTML，
+        // 「新启动界面」：设置开启时在后台开 WebView2 窗口渲染 HTML，
         // 用 DWM 缩略图合成到游戏窗口客户区。守卫 Drop 时会清理缩略图与后台窗口；
         // 任何失败都只写日志并返回 None，原 DLL 覆盖层继续工作。
         let _new_launch_screen = crate::new_launch_screen::maybe_start(app, pid);
@@ -1042,6 +1042,15 @@ mod imp {
             None,
             None,
         );
+
+        // 状态文件在注入前就写好：DLL 一加载就能读到 `htmlsrc=`，新启动界面接管时
+        // 旧覆盖层从第一帧起就不显示，不会先闪一下旧界面/红底。
+        let console_path = crate::user_zomboid_directory()?.join("console.txt");
+        let session_start = SystemTime::now() - started.elapsed();
+        // 加载界面：只写状态文件，由 DLL 在游戏窗口**内部**绘制（红底 + 左下角控制台 + 底部进度条）。
+        // 状态文件里同时带 console 路径、会话起始时间和心跳，启动器关闭后 DLL 可以自己继续读日志。
+        let mut status = StatusFile::new(console_path.clone(), session_start);
+        status.set_phase_only("等待 ZombieBuddy 输出");
 
         // 目标进程已有同名模块时不再重复注入（极速启动经 -agentpath 预载是正常情况）；
         // 但要区分预载的是不是我们这份：别的位置的副本往往是旧版（只刷红、没界面），
@@ -1067,12 +1076,6 @@ mod imp {
             });
         let injected_at = Instant::now();
 
-        let console_path = crate::user_zomboid_directory()?.join("console.txt");
-        let session_start = SystemTime::now() - started.elapsed();
-        // 加载界面：只写状态文件，由 DLL 在游戏窗口**内部**绘制（红底 + 左下角控制台 + 底部进度条）。
-        // 状态文件里同时带 console 路径、会话起始时间和心跳，启动器关闭后 DLL 可以自己继续读日志。
-        let mut status = StatusFile::new(console_path.clone(), session_start);
-        status.set_phase_only("等待 ZombieBuddy 输出");
         // 控制台记录里写"实际在进程里的那份 DLL"，预载旧副本时这条记录就是关键证据。
         let injection_record = format!(
             "[PZL2] 覆盖层 DLL {} 已{}（{}，PID {pid}）",

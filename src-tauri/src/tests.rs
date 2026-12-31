@@ -15,6 +15,7 @@ use super::{
     force_zombie_buddy_policy_at_paths, game_path_from_library, import_shaderpack_to,
     install_locations_from_libraries, install_zombie_buddy_at_paths,
     jar_mod_injection_matches,
+    loader_policy_agent_for_game,
     is_builtin_background_path, jar_scan_candidates, jar_scan_inputs,
     launch_project_zomboid_reporting,
     library_paths_from_config, list_viewpoint_shaderpacks_at, list_viewpoint_shots_at,
@@ -318,6 +319,27 @@ fn version_save_defaults_to_parallel_for_new_or_old_settings() {
     let reloaded = load_app_settings_at(&path).unwrap();
     assert!(!reloaded.version_parallel);
     assert!(!reloaded.version_include_mods);
+}
+
+#[test]
+fn new_launch_screen_defaults_to_enabled_for_new_or_old_settings() {
+    let temp = tempfile::tempdir().unwrap();
+
+    // 新安装：没有 settings.json 时默认开启。
+    let missing = load_app_settings_at(&temp.path().join("settings.json")).unwrap();
+    assert!(missing.new_launch_screen);
+
+    // 老设置文件（缺字段）走 serde default，同样开启。
+    let path = temp.path().join("legacy-settings.json");
+    fs::write(&path, "{}\n").unwrap();
+    let legacy = load_app_settings_at(&path).unwrap();
+    assert!(legacy.new_launch_screen);
+
+    // 用户显式关闭后要能读回 false，不被默认值覆盖。
+    let mut settings = legacy;
+    settings.new_launch_screen = false;
+    save_app_settings_at(&path, &settings).unwrap();
+    assert!(!load_app_settings_at(&path).unwrap().new_launch_screen);
 }
 
 #[test]
@@ -858,6 +880,46 @@ fn skips_loader_agent_when_scheme_has_no_loader() {
         patch_json_launcher_with_agent(json, Some(8192), Some(ZOMBIE_BUDDY_POLICY_AGENT), None)
             .unwrap();
     assert!(with_agent.contains(ZOMBIE_BUDDY_POLICY_AGENT));
+
+    // 旧配置里残留的 agent 与裸 `--` 在"不使用加载器"时必须被摘掉（否则 JVM 仍会加载旧 agent / 拒绝 --）。
+    let json_with_agent =
+        r#"{"vmArgs":["-agentlib:zbNative=policy=allow-all","--","-Xmx3072m"]}"#;
+    let (cleaned_json, changed) =
+        patch_json_launcher_with_agent(json_with_agent, Some(8192), None, None).unwrap();
+    assert!(changed);
+    assert!(!cleaned_json.contains("zbNative"));
+    assert!(!cleaned_json.contains("\"--\""));
+    assert!(cleaned_json.contains("-Xmx8192m"));
+
+    let batch_with_agent =
+        "SET _JAVA_OPTIONS=-agentlib:zbNative=policy=allow-all -- -Xmx3072m\r\n";
+    let (cleaned_batch, changed) = patch_batch_with_agent(batch_with_agent, Some(8192), None, None);
+    assert!(changed);
+    assert!(!cleaned_batch.contains("zbNative"));
+    assert!(!cleaned_batch.contains(" -- "));
+    assert!(cleaned_batch.contains("-Xmx8192m"));
+}
+
+#[test]
+fn loader_agent_is_not_injected_when_zombie_buddy_files_are_missing() {
+    let temp = tempfile::tempdir().unwrap();
+    let game = temp.path();
+
+    // 方案选了 ZombieBuddy，但游戏目录没有加载器核心文件：不注入，避免 JVM 启动即闪退。
+    assert_eq!(loader_policy_agent_for_game("zombieBuddy", Some(game)), None);
+    assert_eq!(loader_policy_agent_for_game("none", Some(game)), None);
+    // 目录未知时同样不能盲写 agent。
+    assert_eq!(loader_policy_agent_for_game("zombieBuddy", None), None);
+
+    fs::write(game.join("zbNative.dll"), b"dll").unwrap();
+    assert_eq!(loader_policy_agent_for_game("zombieBuddy", Some(game)), None);
+
+    fs::write(game.join("ZombieBuddy.jar"), b"jar").unwrap();
+    assert_eq!(
+        loader_policy_agent_for_game(" ZOMBIEBUDDY ", Some(game)),
+        Some(ZOMBIE_BUDDY_POLICY_AGENT)
+    );
+    assert_eq!(loader_policy_agent_for_game("none", Some(game)), None);
 }
 
 #[test]
@@ -1023,6 +1085,29 @@ fn excludes_zombie_buddy_loader_from_jar_mod_candidates() {
 
     assert_eq!(candidates.len(), 1);
     assert_eq!(candidates[0].2, Some(123456789));
+}
+
+#[test]
+fn deduplicates_the_same_jar_resolved_from_different_relative_paths() {
+    let temp = tempfile::tempdir().unwrap();
+    let mod_root = temp.path().join("mods").join("SharedJarMod");
+    fs::create_dir_all(mod_root.join("libs")).unwrap();
+    fs::write(mod_root.join("libs").join("Shared.jar"), b"jar").unwrap();
+    // 41 与 42 两个 mod.info 用 `../libs` 指向同一份 jar，原始路径字符串不同。
+    for version in ["41", "42"] {
+        let directory = mod_root.join(version);
+        fs::create_dir_all(&directory).unwrap();
+        fs::write(
+            directory.join("mod.info"),
+            "name=Shared Jar Mod\nid=SharedJarMod\njavaJarFile=../libs/Shared.jar\njavaPkgName=shared.patch\n",
+        )
+        .unwrap();
+    }
+
+    let candidates = jar_scan_candidates(&[temp.path().join("mods")]);
+
+    assert_eq!(candidates.len(), 1);
+    assert_eq!(candidates[0].1.id, "SharedJarMod");
 }
 
 /// 极速启动缓存必须同时含 ZombieBuddy 加载器本体：它自己的补丁类在**子包**
@@ -1868,8 +1953,9 @@ fn writes_and_strips_fast_launch_agent_token() {
     assert_eq!(moved.matches("-agentpath:").count(), 1);
     assert!(json_vm_args(&moved).contains(&r"-agentpath:F:\other\pz_overlay.dll".to_string()));
 
-    // 已经干净、且不需要写时不应报"改过"。
-    let (_, changed) = patch_json_launcher_with_agent(json, None, None, None).unwrap();
+    // 已经干净、且不需要写时不应报"改过"（上面那份原文件带 -agentlib，会被"不使用加载器"摘掉）。
+    let clean_json = r#"{"vmArgs":["-Xmx4G"]}"#;
+    let (_, changed) = patch_json_launcher_with_agent(clean_json, None, None, None).unwrap();
     assert!(!changed);
 }
 

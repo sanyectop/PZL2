@@ -429,8 +429,8 @@ function App() {
     DEFAULT_OVERLAY_BACKGROUND_COLOR,
   );
   const overlayBackgroundSaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  // 「通用 › 新启动界面（实验性）」：后台 WebView2 HTML 页经 DWM 缩略图合成到游戏窗口。
-  const [newLaunchScreen, setNewLaunchScreen] = useState(false);
+  // 「通用 › 新启动界面」：后台 WebView2 HTML 页经 DWM 缩略图合成到游戏窗口。默认开启。
+  const [newLaunchScreen, setNewLaunchScreen] = useState(true);
   const [newLaunchScreenSaving, setNewLaunchScreenSaving] = useState(false);
   // 记住的窗口尺寸（仅用于设置页展示；启动时的实际恢复由后端 setup 完成）。
   const [savedWindowSize, setSavedWindowSize] = useState<[number, number] | null>(null);
@@ -822,13 +822,27 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
   const workshopDetailDialogHeightRef = useRef<number | null>(null);
   const [resourceOptions, setResourceOptions] = useState<ResourceOptions | null>(null);
   const [minecraftVersions, setMinecraftVersions] = useState<MinecraftVersionOption[]>([]);
-  const jarModsForConflict = jarMods?.map((mod) => ({
-    ...mod,
-    decision: mod.disabled ? false : mod.decision,
-  }));
-  const jarModConflicts = jarModsForConflict ? analyzeJarModConflicts(jarModsForConflict) : [];
-  const approvedJarModCount =
-    jarMods?.filter((mod) => mod.decision === true && !mod.disabled).length ?? 0;
+  // 冲突分析只在开发者模式、扫描完成后才需要（面板本身也是这时才渲染）。
+  // 之前每次渲染都无条件做一遍：JAR 模组多 / 扫描逐条推送时这里会把界面拖死。
+  const jarModsForConflict = useMemo(
+    () =>
+      jarMods && developerMode && !jarModsLoading
+        ? jarMods.map((mod) => ({
+            id: mod.id,
+            decision: mod.disabled ? false : mod.decision,
+            patchMethods: mod.patchMethods,
+          }))
+        : null,
+    [jarMods, developerMode, jarModsLoading],
+  );
+  const jarModConflicts = useMemo(
+    () => (jarModsForConflict ? analyzeJarModConflicts(jarModsForConflict) : []),
+    [jarModsForConflict],
+  );
+  const approvedJarModCount = useMemo(
+    () => jarMods?.filter((mod) => mod.decision === true && !mod.disabled).length ?? 0,
+    [jarMods],
+  );
   const zombieBuddyLuaMod = luaMods?.find((mod) => mod.isLoader) ?? null;
   const totalLuaModCount = luaMods?.filter((mod) => !mod.isLoader).length ?? 0;
   const luaModSearchText = luaModSearch.trim().toLowerCase();
@@ -1183,7 +1197,7 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
     }
   }
 
-  /** 「通用 › 新启动界面（实验性）」：只落盘，下次覆盖层会话开始时生效。 */
+  /** 「通用 › 新启动界面」：只落盘，下次覆盖层会话开始时生效。 */
   async function updateNewLaunchScreen(enabled: boolean) {
     const previous = newLaunchScreen;
     setNewLaunchScreen(enabled);
@@ -1192,7 +1206,7 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
       await invoke("save_new_launch_screen", { enabled });
       showToast(
         enabled
-          ? "已开启新启动界面（实验性），下次启动游戏时生效。"
+          ? "已开启新启动界面，下次启动游戏时生效。"
           : "已关闭新启动界面。",
         "success",
       );
@@ -3795,6 +3809,48 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
     let unlistenClose: (() => void) | undefined;
     void unlistenClose;
 
+    // 扫描逐条推送的结果先攒起来批量刷新：JAR 模组多（重复 / 上千条）时每条事件都
+    // setState + 整页重渲染会把 WebView 拖到无响应。80ms 一批既保留进度动画，也把
+    // 渲染次数从「每个模组一次」压到每秒十来次。
+    const SCAN_FLUSH_INTERVAL_MS = 80;
+    const pendingItems = new Map<string, ScannedJarMod>();
+    let pendingProgress: { scanned: number; total: number } | null = null;
+    let flushTimer: number | null = null;
+    const itemKey = (mod: ScannedJarMod) => `${mod.jarPath}\u0000${mod.packageName}`;
+    const flush = () => {
+      if (flushTimer !== null) {
+        window.clearTimeout(flushTimer);
+        flushTimer = null;
+      }
+      if (!active) {
+        return;
+      }
+      if (pendingProgress) {
+        const progress = pendingProgress;
+        pendingProgress = null;
+        setJarScanProgress(progress);
+      }
+      if (pendingItems.size === 0) {
+        return;
+      }
+      const batch = [...pendingItems.values()];
+      pendingItems.clear();
+      setJarMods((current) => {
+        const next = new Map<string, ScannedJarMod>();
+        for (const mod of current ?? []) {
+          next.set(itemKey(mod), mod);
+        }
+        for (const mod of batch) {
+          next.set(itemKey(mod), mod);
+        }
+        return [...next.values()];
+      });
+    };
+    const scheduleFlush = () => {
+      if (flushTimer === null) {
+        flushTimer = window.setTimeout(flush, SCAN_FLUSH_INTERVAL_MS);
+      }
+    };
 
     getCurrentWebview()
       .listen<JarModScanUpdate>("jar-mod-scan-update", (event) => {
@@ -3808,29 +3864,32 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
         if (jarScanIdRef.current === null) {
           jarScanIdRef.current = update.scanId;
         }
-        setJarScanProgress({ scanned: update.scanned, total: update.total });
         if (update.status === "started") {
+          pendingItems.clear();
+          pendingProgress = null;
+          if (flushTimer !== null) {
+            window.clearTimeout(flushTimer);
+            flushTimer = null;
+          }
+          setJarScanProgress({ scanned: update.scanned, total: update.total });
           setJarModsLoading(true);
           return;
         }
         if (update.status === "item") {
-          const item = update.item;
-          if (item) {
-            setJarMods((current) => [
-              ...(current ?? []).filter(
-                (mod) =>
-                  mod.jarPath !== item.jarPath ||
-                  mod.packageName !== item.packageName,
-              ),
-              item,
-            ]);
+          pendingProgress = { scanned: update.scanned, total: update.total };
+          if (update.item) {
+            pendingItems.set(itemKey(update.item), update.item);
           }
+          scheduleFlush();
           return;
         }
         if (update.status === "completed") {
+          pendingProgress = { scanned: update.scanned, total: update.total };
+          flush();
           setJarModsLoading(false);
           return;
         }
+        flush();
         setJarModsLoading(false);
         showToast(update.error ?? "JAR 模组扫描失败", "error");
       })
@@ -3845,6 +3904,10 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
 
     return () => {
       active = false;
+      if (flushTimer !== null) {
+        window.clearTimeout(flushTimer);
+        flushTimer = null;
+      }
       unlisten?.();
 
     };
@@ -5182,7 +5245,7 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
       if (!breached) {
         const sourceNote = fromFiles ? "（从游戏文件启动，未经 Steam）" : "";
         showToast(
-          `游戏已启动${sourceNote}。内存限制 ${formatMemoryMb(memoryLimitMb)}${joinedLaunchArguments ? `，启动参数 ${joinedLaunchArguments}` : ""}${fromFiles && launchNote ? `。${launchNote}` : ""}。${overlayNote}`,
+          `游戏已启动${sourceNote}。内存限制 ${formatMemoryMb(memoryLimitMb)}${joinedLaunchArguments ? `，启动参数 ${joinedLaunchArguments}` : ""}${launchNote ? `。${launchNote}` : ""}。${overlayNote}`,
           "success",
         );
       }
@@ -8305,7 +8368,7 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
         </SettingsRow>
         <SettingsRow
           label="新启动界面"
-          hint="实验性：后台 WebView2 窗口渲染 HTML 加载页，经 DWM 缩略图合成到游戏窗口。仅窗口/无边框模式生效，真全屏回退原覆盖层；下次启动游戏生效。"
+          hint="使用新的游戏加载界面。仅窗口 / 无边框模式生效，真全屏回退原覆盖层；下次启动游戏生效。"
         >
           <Switch.Root
             aria-label="新启动界面"
@@ -12244,7 +12307,7 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
       >
         <Box className="pz-sidebar-brand">
           <Box className="pz-top-nav-logo">PZL2</Box>
-          <Text className="pz-top-nav-title">PZL2</Text>
+          <Text className="pz-top-nav-title">Plain Zomboid Launcher 2</Text>
         </Box>
         <Box as="aside" className="pz-sidebar">
           <Stack as="nav" aria-label="应用主导航" className="pz-side-nav" gap="1">

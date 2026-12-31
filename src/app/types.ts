@@ -593,7 +593,7 @@ export type AppSettings = {
   launchArguments: string[];
   /** 覆盖层背景色（#RRGGBB）；null = 覆盖层默认纯红。 */
   overlayBackgroundColor: string | null;
-  /** 「通用 › 新启动界面（实验性）」：后台 WebView2 HTML 页经 DWM 缩略图合成到游戏窗口。 */
+  /** 「通用 › 新启动界面」：后台 WebView2 HTML 页经 DWM 缩略图合成到游戏窗口。默认开启。 */
   newLaunchScreen?: boolean;
   modLoaderScheme: string | null;
   fastLaunch: boolean;
