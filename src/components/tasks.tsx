@@ -113,7 +113,7 @@ export function NotificationConsole({
         <Box flex="1" minW="220px">
           <Text color="gray.900" fontSize="sm" fontWeight="700">通知记录</Text>
           <Text color="gray.500" fontSize="xs" mt="1">
-            本次运行产生的所有通知；「诊断」级只在开发者模式上屏，其余立即显示。
+            本次运行的通知。
           </Text>
         </Box>
         <HStack gap="2">
@@ -123,7 +123,7 @@ export function NotificationConsole({
       </HStack>
       <Box aria-live="polite" className="pz-notification-console-list" mt="3" role="log">
         {entries.length === 0 ? (
-          <Text color="gray.500" fontSize="sm" py="4" textAlign="center">本次运行还没有通知。</Text>
+          <Text color="gray.500" fontSize="sm" py="4" textAlign="center">还没有通知。</Text>
         ) : (
           [...entries].reverse().map((entry) => (
             <HStack align="start" className="pz-notification-row" gap="2" key={entry.id}>
@@ -272,7 +272,7 @@ export function TaskCenterPanel({
       <Box className="pz-task-list" mt="3">
         {ordered.length === 0 ? (
           <Text color="gray.500" fontSize="sm" py="6" textAlign="center">
-            暂无任务。下载光影、保存/还原版本、清理内存等后台操作会出现在这里。
+            暂无任务。
           </Text>
         ) : (
           ordered.map((task) => {

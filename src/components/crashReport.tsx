@@ -103,7 +103,7 @@ export function CrashReportDialog({
                 </Text>
               ) : suspects.length === 0 ? (
                 <Text color="gray.600" fontSize="xs" mt="2">
-                  没有找到引用该注入项的 JAR 模组：问题更可能出在游戏本体或 Lua 模组上。
+                  没有 JAR 模组引用这个注入项，问题更可能在游戏本体或 Lua 模组。
                 </Text>
               ) : (
                 <Stack className="pz-crash-report-suspect-list" gap="1" mt="2">
@@ -138,7 +138,7 @@ export function CrashReportDialog({
                 </Stack>
               )}
               <Text color="gray.500" fontSize="xs" mt="2">
-                建议先禁用或回滚上述模组，再启动游戏验证。
+                先禁用或回滚上面的模组，再启动游戏试试。
               </Text>
             </Box>
           )}

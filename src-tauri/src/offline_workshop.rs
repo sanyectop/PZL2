@@ -108,7 +108,7 @@ pub(crate) fn remove_offline_workshop_links() -> Result<usize, String> {
 pub(crate) fn sync_offline_workshop_links() -> Result<String, String> {
     #[cfg(windows)]
     if crate::steam_is_running().unwrap_or(false) {
-        return Ok("Steam 正在运行，游戏可自行读取创意工坊，未创建离线映射。".to_string());
+        return Ok("创意工坊可访问。".to_string());
     }
 
     let removed = remove_offline_workshop_links().unwrap_or_else(|error| {

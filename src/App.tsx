@@ -798,7 +798,7 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
   const [workshopResponse, setWorkshopResponse] = useState<WorkshopResponse | null>(null);
   const [workshopLoading, setWorkshopLoading] = useState(false);
   // 最近一次加载失败的错误信息；null = 没有失败或已发起新请求。
-  // 不落在这里就会冒充「准备加载创意工坊...」空态（历史审查 UI-02）。
+  // 不落在这里就会冒充「正在加载创意工坊…」空态（历史审查 UI-02）。
   const [workshopError, setWorkshopError] = useState<string | null>(null);
   const workshopRequestId = useRef(0);
   const workshopSearchTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -1065,7 +1065,7 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
   async function runUpdateCheck(manual: boolean): Promise<void> {
     if (!isTauriRuntime()) {
       if (manual) {
-        showToast("当前环境不支持检查更新（仅桌面端可用）。", "info");
+        showToast("只能在桌面端检查更新。", "info");
       }
       return;
     }
@@ -1077,11 +1077,11 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
       if (manual) {
         showToast(
           status.updateAvailable
-            ? `发现新版本 v${status.latestVersion}，可在下方查看并下载。`
+            ? `发现新版本 v${status.latestVersion}，可在下方下载。`
             : status.devBuild
               ? `当前是内测版本 DevBuild ${status.devBuildId}。`
               : status.unknownVersion
-                ? `当前是未知版本（v${status.currentVersion}），比更新源发布的还新。`
+                ? `当前版本 v${status.currentVersion} 比更新源还新。`
                 : `已是最新版本（v${status.currentVersion}）。`,
           status.updateAvailable ? "success" : "info",
         );
@@ -1206,7 +1206,7 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
       await invoke("save_new_launch_screen", { enabled });
       showToast(
         enabled
-          ? "已开启新启动界面，下次启动游戏时生效。"
+          ? "已开启新启动界面，下次启动生效。"
           : "已关闭新启动界面。",
         "success",
       );
@@ -1347,7 +1347,7 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
     try {
       const found = await invoke<Array<{ proxy: string; latencyMs: number }>>("detect_steam_proxy");
       if (found.length === 0) {
-        setSteamProxyHint("没有检测到可用的本地代理。装了 Clash / V2Ray 等工具的话，请在其界面确认「混合端口 / HTTP 端口」后手动填入。");
+        setSteamProxyHint("没有找到可用的本地代理。有 Clash / V2Ray 的话，把它显示的混合端口或 HTTP 端口填到下面。");
         return;
       }
       const best = found[0];
@@ -1412,7 +1412,7 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
       if (runId !== translatorRunIdRef.current) return;
       // translateInBatches 返回 false = 连续两批请求失败，本轮已中止。
       if (!completed) {
-        setTranslatorError("翻译服务暂时不可用（连续请求失败），请稍后重试。");
+        setTranslatorError("翻译服务暂时不可用，请稍后重试。");
         setTranslatorBusy(false);
         return;
       }
@@ -2179,7 +2179,7 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
     // 三个选项必须显式可点：不能用「取消」兼指"不备份直接排序"，那等于没有放弃出口。
     const choice = await showConfirm({
       title: "自动排序模组加载顺序",
-      body: "会按依赖与分类重排所有已启用 Lua 模组的加载顺序（参考 Mod Load Order Sorter 的规则：加载器最前 → loadFirst → 分类归堆 → loadLast → 依赖拓扑）。\n\n要不要先把当前顺序备份成一个预设？备份后可随时一键切回。",
+      body: "按依赖和分类重排已启用 Lua 模组的加载顺序。\n\n先把当前顺序备份成预设吗？之后可以随时切回。",
       actions: [
         { label: "先备份再排序", value: "backup" },
         { label: "不备份，直接排序", value: "direct" },
@@ -2197,7 +2197,7 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
       const result = await invoke<AutoSortLuaModsResult>("auto_sort_lua_mods", { backupName });
       await loadLuaMods();
       const backupText = result.backupPreset ? `，已保存备份预设「${result.backupPreset}」` : "";
-      const moveText = result.moved > 0 ? `${result.moved} / ${result.total} 个模组的顺序有调整` : "顺序已经是最佳，无需调整";
+      const moveText = result.moved > 0 ? `${result.moved} / ${result.total} 个模组的顺序有调整` : "顺序不用调整";
       showToast(`自动排序完成：${moveText}${backupText}`, "success");
     } catch (error: unknown) {
       showToast(error instanceof Error ? error.message : String(error), "error");
@@ -2248,7 +2248,7 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
     // 预设删除不可恢复，全应用唯一的"一次点击立即删除"；和其它破坏性操作对齐加确认。
     const confirmed = await askConfirm(
       "删除模组预设",
-      `确定删除预设「${preset.name}」吗？\n\n预设里保存的模组启用状态与顺序会被删除，当前列表不受影响。`,
+      `确定删除预设「${preset.name}」吗？\n\n只删这个预设，当前列表不受影响。`,
       { danger: true, okLabel: "删除" },
     );
     if (!confirmed) return;
@@ -2664,12 +2664,12 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
       if (enabled) {
         showToast(
           result.backupPath
-            ? "已开启极速启动，原有的启动配置已自动备份。"
+            ? "已开启极速启动，原启动配置已备份。"
             : "已开启极速启动。",
           "success",
         );
       } else if (result.restored) {
-        showToast("已关闭极速启动，启动配置已恢复到开启前的状态。", "success");
+        showToast("已关闭极速启动，启动配置已恢复。", "success");
       } else {
         showToast(result.warning ?? "已关闭极速启动。", "info");
       }
@@ -2942,7 +2942,7 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
       }
       if (announce) {
         showToast(
-          enabled ? "自动加入服务器已开启，下次启动游戏时生效。" : "自动加入服务器已关闭。",
+          enabled ? "自动加入已开启，下次启动生效。" : "自动加入服务器已关闭。",
           "success",
         );
       }
@@ -2981,7 +2981,7 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
     if (!autoJoinTarget.trim()) {
       if (target.trim()) {
         showToast(
-          "服务器地址不能为空，本次修改未保存；如需停用自动加入，请关闭上方开关。",
+          "服务器地址不能为空，未保存。不想自动加入就关掉上面的开关。",
           "notice",
         );
       }
@@ -3001,12 +3001,12 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
     const choice = await showConfirm({
       title: "使用启动器接管光影管理？",
       body: `启用后：
-· 启动游戏前，把这里配置的光影参数写入 Viewpoint 的配置文件（只改该光影包的参数）；
+· 启动游戏前把这里的光影参数写入 Viewpoint 配置；
 · 游戏退出后自动还原文件。
 
-注意：接管期间在游戏内修改光影包配置不会保存——退出时会被还原成启动前的状态。
+接管期间在游戏里改的光影设置不会保存，退出时会被还原。
 
-随时可在「设置 › 通用 › 启动器接管光影管理」关闭，关闭后不再覆写配置文件，完全交回游戏管理。`,
+可在「设置 › 通用 › 启动器接管光影管理」关闭。`,
       actions: [
         { label: "启用并继续", value: "enable" },
         { label: "取消", value: "cancel" },
@@ -3196,8 +3196,8 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
       await invoke("save_jar_mod_use_disk_state_on_startup", { enabled });
       showToast(
         enabled
-          ? "启动器不再改写 JAR 模组启用状态，将以当前状态为基准。"
-          : "启动器会按上次记录的启用状态同步 JAR 模组。",
+          ? "启动器不再改写 JAR 模组启用状态。"
+          : "启动器会按上次记录的状态同步 JAR 模组。",
         "success",
       );
     } catch (error: unknown) {
@@ -3375,7 +3375,7 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
         .then((status) => {
           setLauncherUpdate(status);
           if (status.updateAvailable) {
-            showToast(`发现新版本 v${status.latestVersion}，到 设置 › 关于 查看并下载。`, "success");
+            showToast(`发现新版本 v${status.latestVersion}，到 设置 › 关于 下载。`, "success");
           }
         })
         .catch(() => undefined);
@@ -4393,7 +4393,7 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
         void loadModVersionTargets();
       }
       // 整合包操作没有 rootPath：完成后刷新整合包列表和模组列表。
-      // 一键保存模组变更现在也会写一条变更记录，同样要刷新。
+      // 保存模组变更现在也会写一条变更记录，同样要刷新。
       if (
         update.status === "completed" &&
         (update.operation === "modSaveAll" ||
@@ -4402,7 +4402,7 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
       ) {
         void loadModVersionPacks();
       }
-      // 一键保存模组变更完成：待捕获变化已清零，刷新模组列表并让详情面板重新拉取。
+      // 保存模组变更完成：待捕获变化已清零，刷新模组列表并让详情面板重新拉取。
       if (update.status === "completed" && update.operation === "modSaveChanges") {
         void loadModVersionTargets();
         setModVersionStatuses({});
@@ -4820,7 +4820,7 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
   async function uninstallPzOptimization() {
     const confirmed = await askConfirm(
       "卸载 PZ Optimization",
-      "确定卸载吗？卸载会自动还原被替换的游戏文件，游戏本体不受影响。",
+      "确定卸载吗？会自动还原被替换的游戏文件。",
       { danger: true, okLabel: "卸载" },
     );
     if (!confirmed) {
@@ -4983,7 +4983,7 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
             setLaunchingGame(false);
             endLaunchProgress();
             showToast(
-              `启动准备超时：${Math.round(LAUNCH_PREPARE_TIMEOUT_MS / 1000)} 秒内没有开始拉起游戏，已中断本次启动等待，可直接重试。`,
+              `启动准备超时：${Math.round(LAUNCH_PREPARE_TIMEOUT_MS / 1000)} 秒内没开始拉起游戏，可以直接重试。`,
               "error",
             );
           }
@@ -5007,7 +5007,7 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
           // Steam 启动才区分"Steam 没起来"和"Steam 在但游戏没拉起"两种排查方向。
           if (launchFromFilesRef.current) {
             showToast(
-              "启动超时：15 秒内没有拉起游戏进程，已中断本次启动等待。请确认游戏目录完整（ProjectZomboid64.exe 存在），可直接重试或改用 Steam 启动。",
+              "启动超时：15 秒内没拉起游戏进程。确认游戏目录里有 ProjectZomboid64.exe 后重试，或改用 Steam 启动。",
               "error",
             );
           } else {
@@ -5135,7 +5135,7 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
               report.issues.length > 12
                 ? `\n…等 ${report.issues.length} 个模组（完整列表见启动器日志）`
                 : "";
-            advanceLaunch({ stage: "prepare", detail: "正在等你处理与游戏版本不兼容的模组…" });
+            advanceLaunch({ stage: "prepare", detail: "等待处理不兼容的模组…" });
             const answer = await showConfirm({
               title: "模组与当前游戏版本不兼容",
               body: `以下模组的字节码引用了当前游戏已不存在的类，启动后可能直接闪退：\n\n${lines.join("\n")}${more}\n\n禁用后可以正常进入游戏，之后可在「模组管理」重新启用。`,
@@ -5243,11 +5243,25 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
         await cancelPrewarm();
       }
       if (!breached) {
-        const sourceNote = fromFiles ? "（从游戏文件启动，未经 Steam）" : "";
-        showToast(
-          `游戏已启动${sourceNote}。内存限制 ${formatMemoryMb(memoryLimitMb)}${joinedLaunchArguments ? `，启动参数 ${joinedLaunchArguments}` : ""}${launchNote ? `。${launchNote}` : ""}。${overlayNote}`,
-          "success",
-        );
+        // 内存、启动参数、工坊映射、覆盖层监听这些细节写进启动器日志；
+        // 通知只说结果，覆盖层没挂上才算需要提示的异常。
+        const launchDetail = [
+          fromFiles ? "从游戏文件启动" : "经 Steam 启动",
+          `内存限制 ${formatMemoryMb(memoryLimitMb)}`,
+          joinedLaunchArguments ? `启动参数 ${joinedLaunchArguments}` : "",
+          launchNote,
+          overlayNote,
+        ]
+          .filter(Boolean)
+          .join("；");
+        void invoke("log_frontend_message", {
+          level: "info",
+          message: `游戏已启动：${launchDetail}`,
+        }).catch(() => undefined);
+        showToast(developerModeRef.current ? `游戏已启动。${launchDetail}` : "游戏已启动。", "success");
+        if (overlayNote.startsWith("无法监控")) {
+          showToast(overlayNote, "notice");
+        }
       }
     } catch (error: unknown) {
       await cancelPrewarm();
@@ -5389,7 +5403,7 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
   async function revokePrivacyConsent() {
     const confirmed = await askConfirm(
       "撤销隐私协议同意",
-      "确定撤销吗？\n\n撤销后会立即重新弹出同意框，需要重新同意才能继续使用。",
+      "确定撤销吗？\n\n撤销后会重新弹出同意框，需要重新同意。",
       { danger: true, okLabel: "撤销同意" },
     );
     if (!confirmed) {
@@ -5467,7 +5481,7 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
     // ZIP 直接从磁盘删除且不经回收站，与其它破坏性操作对齐先确认（历史审查 UI-11）。
     const confirmed = await askConfirm(
       "删除光影包",
-      `确定删除光影包「${name}」吗？\n\nZIP 文件会从存档目录的 viewpoint-shaderpacks 文件夹中删除，此操作无法恢复。`,
+      `确定删除光影包「${name}」吗？\n\n会删除存档目录 viewpoint-shaderpacks 里的 ZIP 文件，无法恢复。`,
       { danger: true, okLabel: "删除" },
     );
     if (!confirmed) return;
@@ -5793,7 +5807,7 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
 
   function startVersionOperation(command: string, args: Record<string, unknown>, label: string) {
     if (versionOperationRunning || versionStatus?.operationRunning) {
-      showToast("已有版本操作正在进行。", "info");
+      showToast("已有版本操作在进行。", "info");
       return;
     }
     runWithVersionDriveNotice(() => beginVersionOperation(command, args, label));
@@ -5801,7 +5815,7 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
 
   function beginVersionOperation(command: string, args: Record<string, unknown>, label: string) {
     if (versionOperationRunning || versionStatus?.operationRunning) {
-      showToast("已有版本操作正在进行。", "info");
+      showToast("已有版本操作在进行。", "info");
       return;
     }
     if (command !== "start_version_verify") {
@@ -5849,8 +5863,8 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
     const latestBytes = versions.length > 0 ? versions[versions.length - 1].totalBytes : 0;
     const sizeNote = latestBytes > 0 ? `（约 ${formatVersionBytes(latestBytes)}）` : "";
     return existing > 0
-      ? `一般完整保存一份母版本就够了，日常改动用「保存变化」只记录差异、省空间。\n\n再完整保存一份会把整个游戏目录${sizeNote}原样再复制一份，占用大量空间。${modNote}`
-      : `这是第一次保存：会把整个游戏目录${sizeNote}完整复制一份作为母版本。${modNote}`;
+      ? `完整保存一份就够了，日常改动用「保存变化」。\n\n再完整保存会把整个游戏目录${sizeNote}再复制一份，很占空间。${modNote}`
+      : `第一次保存，会把整个游戏目录${sizeNote}完整复制一份。${modNote}`;
   }
 
   function openVersionSaveNameDialog() {
@@ -5919,7 +5933,7 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
         : "";
     const confirmed = await askConfirm(
       `还原到「${record.label}」`,
-      `请先关闭 Project Zomboid。\n\n游戏文件会被换成这个版本的内容，当前没保存过的修改会丢失。${modNote}\n\n装了 PZ Optimization 的话，还原前会自动卸载、完成后重新安装；想保留原版状态请先到「支持库」卸载。`,
+      `请先关闭 Project Zomboid。\n\n游戏文件会被换成这个版本的内容，没保存过的修改会丢失。${modNote}\n\nPZ Optimization 会在还原前自动卸载、完成后重新安装；想保留原版状态请先到「支持库」卸载。`,
       { danger: true, okLabel: "还原" },
     );
     if (!confirmed) return;
@@ -5985,7 +5999,7 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
   async function convertVersion(record: VersionRecord) {
     const confirmed = await askConfirm(
       "转换为独立版本",
-      `确定把「${record.label}」转换为独立版本吗？\n\n会和最近的完整备份重新比对、重写增量包；转换后可以删除它之前的旧版本。这一步不会改动游戏文件。`,
+      `把「${record.label}」转为独立版本？\n\n会和最近的完整备份重新比对并重写增量包，之后可以删掉它之前的旧版本。不会改动游戏文件。`,
       { okLabel: "转换为独立版本" },
     );
     if (!confirmed) return;
@@ -5995,7 +6009,7 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
   /** 删除确认的体量提示：完整备份删的是整个目录副本，增量版本只删自己的增量包。 */
   function deleteSizeLine(record: VersionRecord): string {
     return record.baseType === "full"
-      ? `这是完整备份，会释放约 ${formatVersionBytes(record.totalBytes)}（整个游戏目录的副本）。`
+      ? `这是完整备份，会释放约 ${formatVersionBytes(record.totalBytes)}。`
       : "这是增量版本，只删除它自己的增量包与清单，占用很小。";
   }
 
@@ -6007,7 +6021,7 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
       : "";
     const confirmed = await askConfirm(
       "删除版本",
-      `确定删除「${record.label}」吗？删掉后不能恢复。\n\n${deleteSizeLine(record)}${dependentNote}`,
+      `确定删除「${record.label}」？删掉不能恢复。\n\n${deleteSizeLine(record)}${dependentNote}`,
       { danger: true, okLabel: "删除" },
     );
     if (!confirmed) return;
@@ -6024,7 +6038,7 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
     const count = index + 1;
     const confirmed = await askConfirm(
       "删除该版本及更早",
-      `确定删除「${record.label}」和它之前的 ${count} 个版本吗？删掉后不能恢复。\n\n它后面的版本会重建成新的完整基准，可能需要较长时间和临时空间。`,
+      `确定删除「${record.label}」和它之前的 ${count} 个版本？删掉不能恢复。\n\n后面的版本会重建成新的完整基准，可能耗时较长并占用临时空间。`,
       { danger: true, okLabel: `删除 ${count} 个版本` },
     );
     if (!confirmed) return;
@@ -6146,7 +6160,7 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
     taskTitle: string,
   ) {
     if (modVersionOperationRunning || versionOperationRunning) {
-      showToast("已有版本操作正在进行，请等待完成或先取消。", "info");
+      showToast("已有版本操作在进行，请稍候。", "info");
       return;
     }
     runWithVersionDriveNotice(() => {
@@ -6161,7 +6175,7 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
     taskTitle: string,
   ) {
     if (modVersionOperationRunning || versionOperationRunning) {
-      showToast("已有版本操作正在进行，请等待完成或先取消。", "info");
+      showToast("已有版本操作在进行，请稍候。", "info");
       return;
     }
     setModVersionOperationRunning(true);
@@ -6200,11 +6214,11 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
     }
   }
 
-  /** 一键保存模组变更：后端自动挑出有待捕获变化（或还没有版本）的模组，
+  /** 保存模组变更：后端自动挑出有待捕获变化（或还没有版本）的模组，
       无变化的自动跳过；不创建整合包。 */
   function saveModChanges() {
     if (!modVersionTargets?.length) {
-      showToast("还没有读取到模组列表，先点「刷新」。", "info");
+      showToast("还没读取到模组列表，先点「刷新」。", "info");
       return;
     }
     void startModPackOperation("start_mod_version_save_changes", {}, "保存模组变更", "模组变更保存");
@@ -6213,7 +6227,7 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
   function saveAllModVersions() {
     const total = modVersionTargets?.length ?? 0;
     if (total === 0) {
-      showToast("还没有读取到模组列表，先点「刷新」。", "info");
+      showToast("还没读取到模组列表，先点「刷新」。", "info");
       return;
     }
     // 命名交给弹窗：留空时后端回落「整合包 N」。
@@ -6283,7 +6297,7 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
     const noun = pack.kind === "changes" ? "变更记录" : "整合包";
     const confirmed = await askConfirm(
       `还原${noun}「${pack.label}」`,
-      `请先关闭 Project Zomboid。\n\n会把${noun}里的 ${pack.mods.length} 个模组都换成记录时的版本，当前没保存过的修改会丢失；找不到的模组会跳过。`,
+      `请先关闭 Project Zomboid。\n\n会把${noun}里的 ${pack.mods.length} 个模组换成记录时的版本，没保存过的修改会丢失；找不到的会跳过。`,
       { danger: true, okLabel: "还原" },
     );
     if (!confirmed) return;
@@ -6298,7 +6312,7 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
   async function deleteModVersionPack(pack: ModPackRecord) {
     const confirmed = await askConfirm(
       "删除整合包",
-      `确定删除整合包「${pack.label}」吗？\n\n只删这条记录，各模组自己的版本历史会保留。`,
+      `确定删除「${pack.label}」？\n\n只删这条记录，各模组的版本历史还在。`,
       { danger: true, okLabel: "删除" },
     );
     if (!confirmed) return;
@@ -6337,7 +6351,7 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
     modName: string,
   ) {
     if (modVersionOperationRunning || versionOperationRunning) {
-      showToast("已有版本操作正在进行，请等待完成或先取消。", "info");
+      showToast("已有版本操作在进行，请稍候。", "info");
       return;
     }
     runWithVersionDriveNotice(() => {
@@ -6353,7 +6367,7 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
     modName: string,
   ) {
     if (modVersionOperationRunning || versionOperationRunning) {
-      showToast("已有版本操作正在进行，请等待完成或先取消。", "info");
+      showToast("已有版本操作在进行，请稍候。", "info");
       return;
     }
     setModVersionOperationRunning(true);
@@ -6401,8 +6415,8 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
     const confirmed = await askConfirm(
       first ? `完整保存「${target.name}」` : `保存「${target.name}」的变化`,
       first
-        ? `第一次保存：会把整个模组目录复制一份。\n\n确定继续吗？`
-        : `只记录和上次不同的文件。\n\n确定继续吗？`,
+        ? `第一次保存，会把整个模组目录复制一份。`
+        : `只记录和上次不同的文件。`,
       { okLabel: first ? "完整保存" : "保存变化" },
     );
     if (!confirmed) return;
@@ -6422,7 +6436,7 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
     }
     const confirmed = await askConfirm(
       `还原「${name}」到「${record.label}」`,
-      "请先关闭 Project Zomboid。\n\n模组文件会被换成这个版本的内容，当前没保存过的修改会丢失。\n创意工坊的模组可能被 Steam 校验或更新覆盖掉。",
+      "请先关闭 Project Zomboid。\n\n模组文件会被换成这个版本的内容，没保存过的修改会丢失。\n工坊模组可能被 Steam 校验或更新覆盖。",
       { danger: true, okLabel: "还原" },
     );
     if (!confirmed) return;
@@ -6438,7 +6452,7 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
   async function convertModVersion(rootPath: string, modName: string, record: VersionRecord) {
     const confirmed = await askConfirm(
       "转换为独立版本",
-      `确定把「${record.label}」转换为独立版本吗？\n\n会和最近的完整备份重新比对、重写增量包；转换后可以删除它之前的旧版本。这一步不会改动模组文件。`,
+      `把「${record.label}」转为独立版本？\n\n会和最近的完整备份重新比对并重写增量包，之后可以删掉它之前的旧版本。不会改动模组文件。`,
       { okLabel: "转换为独立版本" },
     );
     if (!confirmed) return;
@@ -6459,7 +6473,7 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
       : "";
     const confirmed = await askConfirm(
       "删除版本",
-      `确定删除「${record.label}」吗？删掉后不能恢复。\n\n${deleteSizeLine(record)}${dependentNote}`,
+      `确定删除「${record.label}」？删掉不能恢复。\n\n${deleteSizeLine(record)}${dependentNote}`,
       { danger: true, okLabel: "删除" },
     );
     if (!confirmed) return;
@@ -6485,7 +6499,7 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
     const count = index + 1;
     const confirmed = await askConfirm(
       "删除该版本及更早",
-      `确定删除「${record.label}」和它之前的 ${count} 个版本吗？删掉后不能恢复。\n\n它后面的版本会重建成新的完整基准，可能需要较长时间和临时空间。`,
+      `确定删除「${record.label}」和它之前的 ${count} 个版本？删掉不能恢复。\n\n后面的版本会重建成新的完整基准，可能耗时较长并占用临时空间。`,
       { danger: true, okLabel: `删除 ${count} 个版本` },
     );
     if (!confirmed) return;
@@ -6524,6 +6538,12 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
       setModVersionDialogClosing(false);
       setModVersionDialogLoading(false);
     }, RESOURCE_DIALOG_EXIT_MS);
+  }
+
+  /** 弹窗内的还原 / 删除 / 转换都要弹确认框：先收起版本记录弹窗再问，避免弹窗套弹窗。 */
+  function runFromModVersionDialog(action: () => void) {
+    closeModVersionDialog();
+    window.setTimeout(action, RESOURCE_DIALOG_EXIT_MS + 40);
   }
 
   function toggleModVersionExpansion(key: string, rootPath: string) {
@@ -6569,7 +6589,7 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
   }
 
   async function clearLauncherLog() {
-    if (!(await askConfirm("清空启动器日志", "确定清空启动器日志吗？历史记录会被删除。", {
+    if (!(await askConfirm("清空启动器日志", "确定清空？历史记录会被删除。", {
       danger: true,
       okLabel: "清空",
     }))) {
@@ -6589,7 +6609,7 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
     if (
       !(await askConfirm(
         "清除启动器用户数据",
-        "将删除 %USERPROFILE%\\Zomboid\\.pzmanager 下的全部启动器数据：设置、JAR 模组状态、模组预设、日志、背景图、反馈记录、极速启动备份和版本备份。\n\n此操作不可恢复，不会影响游戏本体、存档和模组文件。如果开启过极速启动，建议先在「设置 › 实验性功能」里关闭，以便恢复游戏启动配置。",
+        "会删除 %USERPROFILE%\\Zomboid\\.pzmanager 下的启动器数据：设置、JAR 模组状态、预设、日志、背景图、反馈记录、极速启动备份和版本备份。\n\n不可恢复；不影响游戏本体、存档和模组文件。开过极速启动的话，先在「设置 › 实验性功能」里关掉。",
         { danger: true, okLabel: "清除" },
       ))
     ) {
@@ -6710,7 +6730,7 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
   async function openWorkshopLink(link: ModWorkshopLink) {
     try {
       // Steam 窗口马上会自己弹出，动作自明；诊断级只在开发者模式上屏。
-      showToast("正在打开 Steam 创意工坊资源。", "debug");
+      showToast("正在打开创意工坊…", "debug");
       await openUrl(link.url);
       return;
     } catch {
@@ -6821,7 +6841,7 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
 
   const statusMessage =
     detection.status === "checking"
-      ? "正在检查 Steam 游戏库..."
+      ? "正在检测游戏…"
       : detection.status === "notFound"
         ? "未检测到 Project Zomboid 安装。"
           : detection.status === "error"
@@ -6894,7 +6914,7 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
             />
           ) : (
             <Text color="gray.600" fontSize="sm">
-              {statusMessage ?? "正在读取本机账户信息..."}
+              {statusMessage ?? "正在读取账户信息…"}
             </Text>
           )}
         </Box>
@@ -6963,7 +6983,7 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
               )}
             </Stack>
             <Text color="gray.500" fontSize="xs" mt="2">
-              多个参数会在启动时按从上到下的顺序自动组合，用空格分隔。
+              按从上到下的顺序拼进启动参数，用空格分开。
             </Text>
           </Box>
         </Box>
@@ -7163,10 +7183,10 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
         <Box flex="1" minW="0">
           <Text color="gray.900" fontSize="lg" fontWeight="700">启动器日志</Text>
           <Text color="gray.500" fontSize="xs" mt="1">
-            记录启动器启动、游戏检测/启动、版本操作、PZ Optimization 安装卸载以及前端错误。
+            
           </Text>
           <Text color="gray.500" fontSize="xs" mt="1">
-            日志时间使用 UTC（行尾 Z）；日志只保存在本机，提交反馈时会一并上传最近一次启动的日志。
+            时间用 UTC，只保存在本机；提交反馈时会上传最近一次启动的日志。
           </Text>
         </Box>
         <Button loading={launcherLogLoading} onClick={() => void refreshLauncherLog()} size="sm" variant="outline">
@@ -7221,7 +7241,7 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
             tabIndex={0}
             whiteSpace="pre-wrap"
           >
-            {launcherLogTail.content || (launcherLogTail.exists ? "日志文件为空。" : "日志文件还没有创建。启动器启动或执行操作后会自动生成。")}
+            {launcherLogTail.content || (launcherLogTail.exists ? "日志文件为空。" : "还没有日志。执行操作后会自动生成。")}
           </Box>
         </>
       ) : !launcherLogLoading ? (
@@ -7289,7 +7309,7 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
                       ? "orange"
                       : "gray"
                 }
-                description="负责加载 JAR 类型的模组；普通 Lua 模组不受影响，无需额外设置。"
+                description="加载 JAR 模组；Lua 模组不受影响。"
                 expanded={supportZombieBuddyExpanded}
                 name="ZombieBuddy 模组加载器"
                 onToggle={() => setSupportZombieBuddyExpanded((value) => !value)}
@@ -7301,7 +7321,7 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
                 )}
                 <Text color="gray.600" fontSize="sm" mt="2">
                   {detection.paths.zombieBuddy.installed
-                    ? "已安装。相关设置都在「设置 › 模组加载器」里。"
+                    ? "已安装，设置都在「设置 › 模组加载器」。"
                     : `未安装${
                         detection.paths.zombieBuddy.missingComponents.length
                           ? `（缺少：${detection.paths.zombieBuddy.missingComponents.join("、")}）`
@@ -7358,7 +7378,7 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
                     onClick={() => void configureViewpointThreeD()}
                     size="sm"
                   >
-                    一键配置 3D 模组
+                    配置 3D 模组
                   </Button>
                 </HStack>
               </SupportOptionRow>
@@ -7389,7 +7409,7 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
                         ? "orange"
                         : "gray"
                 }
-                description="优化游戏性能的模组，以替换部分游戏文件的方式安装，不会改动游戏主程序；卸载时会自动还原。"
+                description="优化游戏性能的模组，通过替换部分游戏文件安装，卸载时自动还原。"
                 expanded={supportPzOptimizationExpanded}
                 name="PZ Optimization"
                 onToggle={() => setSupportPzOptimizationExpanded((value) => !value)}
@@ -7398,9 +7418,9 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
                   {pzOptimizationInstalledCurrent
                     ? "已安装 PZ Optimization。"
                     : pzOptimizationStatus.available
-                      ? "创意工坊文件已下载，点击下方按钮即可自动安装。"
+                      ? "创意工坊文件已下载，点下面的按钮安装。"
                       : pzOptimizationForceAvailable
-                        ? "没有匹配当前游戏版本的类文件，但检测到官方 install.ps1。可以强制安装：脚本会从 GitHub 下载当前版本的构建。"
+                        ? "没有匹配当前游戏版本的类文件，但有官方 install.ps1，可以强制安装（会从 GitHub 下载对应版本）。"
                         : "请先在 Steam 创意工坊订阅并等待 PZ Optimization 下载完成。"}
                 </Text>
                 {developerMode && (
@@ -7447,10 +7467,10 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
                     {pzOptimizationInstalledCurrent
                       ? "已安装"
                       : pzOptimizationNeedsUpdate
-                        ? "一键更新"
+                        ? "更新"
                         : pzOptimizationForceAvailable && !pzOptimizationStatus.available
                           ? "强制安装（官方脚本）"
-                          : "一键安装"}
+                          : "安装"}
                   </Button>
                   {pzOptimizationStatus.installed && (
                     <Button
@@ -7466,12 +7486,12 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
                 </HStack>
                 {pzOptimizationForceAvailable && !pzOptimizationStatus.available && (
                   <Text color="orange.700" fontSize="xs" mt="3">
-                    强制安装会运行官方脚本并从 GitHub 下载匹配当前游戏版本（revision）的构建；
-                    如果作者尚未发布该版本，脚本会直接报错，不会硬装旧类文件。
+                    会运行官方脚本，从 GitHub 下载匹配当前游戏版本的构建；
+                    作者还没发布时会直接报错，不会硬装旧类文件。
                   </Text>
                 )}
                 <Text color="orange.700" fontSize="xs" mt="3">
-                  安装会替换部分游戏文件，卸载时会自动还原。安装前请先完全退出游戏；暂未测试与其他模组、多人游戏的兼容性。
+                  安装会替换部分游戏文件，卸载时自动还原。安装前请先退出游戏。
                 </Text>
               </SupportOptionRow>
               )}
@@ -7529,8 +7549,7 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
                   )}
                 </HStack>
                 <Text color="gray.500" fontSize="xs" mt="1">
-                  适合非 Steam 安装或游戏目录被移动的情况。开启后启动器以自定义目录为准，
-                  点「启动游戏」直接使用游戏目录自带的 JRE 启动，不再经过 Steam。
+                  适合非 Steam 安装或游戏目录被移动的情况。开启后点「启动游戏」直接用目录里的 JRE 启动，不经过 Steam。
                 </Text>
               </Box>
               <Switch.Root
@@ -7590,7 +7609,7 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
   const shotsContent = (
     <MediaPanel
       title="截图"
-      description="Viewpoint 启动器截图与 Steam 云截图，点击预览并复制到系统剪贴板。"
+      description="Viewpoint 和 Steam 的截图，点击预览并复制。"
       directory={shotsSource === "steam" ? steamShots?.directory : shots?.directory}
       developerMode={developerMode}
     >
@@ -7702,7 +7721,7 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
   const shaderpacksContent = (
     <MediaPanel
       title="Viewpoint 光影包"
-      description="导入 Minecraft ZIP 光影包，文件会复制到 Viewpoint 光影目录。"
+      description="导入 ZIP 光影包，文件会复制到 Viewpoint 目录。"
       directory={shaderpacks?.directory}
       developerMode={developerMode}
     >
@@ -7785,7 +7804,7 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
             </HStack>
           ))
         ) : (
-          <EmptyState text="光影包目录中还没有 ZIP 文件——把下载好的光影包拖进上方虚线框，或点「选择 ZIP 文件」导入。" />
+          <EmptyState text="还没有光影包。把 ZIP 拖到上方，或点「选择 ZIP 文件」导入。" />
         )}
       </Stack>
     </MediaPanel>
@@ -8044,7 +8063,7 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
                   ))}
                 </Box>
               ) : (
-                <EmptyState text="没有匹配的结果，试试放宽筛选条件。" />
+                <EmptyState text="没有符合条件的项目。" />
               )}
 
               <HStack
@@ -8078,7 +8097,7 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
               </Button>
             </Stack>
           ) : (
-            <EmptyState text="准备加载创意工坊..." />
+            <EmptyState text="正在加载创意工坊…" />
           )}
           </SkeletonGate>
         </Box>
@@ -8196,7 +8215,7 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
     ).then((completed) => {
       // 连续两批失败（后端重启 / 服务不可用）时不再静默：明确告诉用户重试入口。
       if (!completed && !cancelled) {
-        showToast("翻译服务暂时不可用，本轮新闻翻译已中止；点「刷新」重试。", "error");
+        showToast("翻译服务暂时不可用，点「刷新」重试。", "error");
       }
     });
     return () => { cancelled = true; };
@@ -8234,7 +8253,7 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
       () => cancelled,
     ).then((completed) => {
       if (!completed && !cancelled) {
-        showToast("翻译服务暂时不可用，详情翻译已中止；关闭窗口后重开重试。", "error");
+        showToast("翻译服务暂时不可用，关掉重开再试。", "error");
       }
     });
     return () => { cancelled = true; };
@@ -8290,7 +8309,7 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
     <Box className="pz-panel pz-download-settings-panel">
       <Text color="gray.900" fontSize="lg" fontWeight="700">下载器</Text>
       {developerMode && (
-        <Text color="gray.500" fontSize="sm" mt="1">自定义下载链接将保存到指定目录，支持 HTTP Range 多线程下载。</Text>
+        <Text color="gray.500" fontSize="sm" mt="1">支持多线程下载，链接会保存到指定目录。</Text>
       )}
       <Box className="pz-download-settings-form" mt="5">
         <Text color="gray.700" fontSize="sm">下载链接</Text>
@@ -8309,7 +8328,7 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
           <Button disabled={shaderDownloadSaving} loading={shaderDownloadSaving} onClick={() => void saveShaderDownloadSettings()} size="sm" variant="outline">保存设置</Button>
         </HStack>
         <Text color="gray.500" fontSize="xs" mt="2">
-          下载会加入右上角任务中心，可以继续操作其它页面。
+          下载在后台进行，可在右上角任务中心查看。
         </Text>
       </Box>
     </Box>
@@ -8320,7 +8339,7 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
       <SettingsSection title="通用">
         <SettingsRow
           label="开发者模式"
-          hint="显示加载方式、冲突分析等技术细节。"
+          hint="显示加载方式、冲突分析等技术信息。"
         >
           <Switch.Root
             aria-label="开发者模式"
@@ -8336,7 +8355,7 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
         </SettingsRow>
         <SettingsRow
           label="启动器接管光影管理"
-          hint="启动前写入光影包配置，退出后还原；关闭后完全不碰配置文件。"
+          hint="启动前写入光影配置，退出后还原。"
         >
           <Switch.Root
             aria-label="启动器接管光影管理"
@@ -8352,7 +8371,7 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
         </SettingsRow>
         <SettingsRow
           label="显示 UP 推荐页面"
-          hint="关闭后在资源中心隐藏「UP 推荐」入口，启动器也不再请求推荐数据；其他功能不受影响。"
+          hint="关闭后隐藏「UP 推荐」入口，也不再请求推荐数据。"
         >
           <Switch.Root
             aria-label="显示 UP 推荐页面"
@@ -8368,7 +8387,7 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
         </SettingsRow>
         <SettingsRow
           label="新启动界面"
-          hint="使用新的游戏加载界面。仅窗口 / 无边框模式生效，真全屏回退原覆盖层；下次启动游戏生效。"
+          hint="新的游戏加载界面，窗口 / 无边框模式生效，真全屏仍用原覆盖层。下次启动游戏生效。"
         >
           <Switch.Root
             aria-label="新启动界面"
@@ -8387,7 +8406,7 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
       <SettingsSection title="外观">
         <SettingsRow
           label="字体对比度"
-          hint="文字看不清时往右拉，最左端为默认配色。"
+          hint="文字看不清就往右拉，最左端是默认。"
         >
           <Box flex="1" maxW="320px" minW="200px">
             <HStack justify="space-between" mb="1">
@@ -8413,7 +8432,7 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
         </SettingsRow>
         <SettingsRow
           label="模糊度"
-          hint="毛玻璃强度：0 为关闭模糊，往右更厚重。"
+          hint="毛玻璃强度，0 为关闭。"
         >
           <Box flex="1" maxW="320px" minW="200px">
             <HStack justify="space-between" mb="1">
@@ -8444,7 +8463,7 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
         </SettingsRow>
         <SettingsRow
           label="界面字号"
-          hint="缩放界面文字，窗口与控件大小不变。"
+          hint="只缩放文字，不改窗口和控件大小。"
         >
           <Box flex="1" maxW="320px" minW="200px">
             <HStack justify="space-between" mb="1">
@@ -8473,7 +8492,7 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
         </SettingsRow>
         <SettingsRow
           label="界面字体"
-          hint="选择系统字体，或自定义字体名 / CSS 字体列表。"
+          hint="选择系统字体，或自己填字体名。"
         >
           <HStack gap="2" align="center">
             <WorkshopDropdown
@@ -8503,7 +8522,7 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
         </SettingsRow>
         <SettingsRow
           label="窗口大小"
-          hint="拖动窗口边缘调整，启动器自动记住。"
+          hint="拖动窗口边缘调整，会自动记住。"
         >
           <HStack gap="2" align="center">
             <Text color="gray.500" fontSize="xs">
@@ -8529,7 +8548,7 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
         </SettingsRow>
         <SettingsRow
           label="原生窗口标题栏"
-          hint="自绘标题栏无法拖动时用它兜底，立即生效。"
+          hint="自绘标题栏拖不动时用这个，立即生效。"
         >
           <Switch.Root
             aria-label="原生窗口标题栏"
@@ -8544,8 +8563,8 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
           </Switch.Root>
         </SettingsRow>
         <SettingsRow
-          label="覆盖层背景色"
-          hint="游戏加载时覆盖层的底色，下次启动游戏生效。"
+          label="覆盖层背景色（旧版）"
+          hint="旧游戏加载界面的底色，下次启动生效。"
         >
           <HStack gap="2" align="center" wrap="wrap">
             {OVERLAY_BACKGROUND_PRESETS.map((preset) => {
@@ -8601,7 +8620,7 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
       <SettingsSection title="翻译">
         <SettingsRow
           label="翻译语言"
-          hint="新闻和创意工坊详情按此语言翻译，English 即原文。"
+          hint="新闻和创意工坊详情按此语言翻译，English 为原文。"
         >
           {/* 与资源中心筛选行同一个下拉组件，样式完全一致（含 26px 控件高度与 ▾ 箭头）。 */}
           <WorkshopDropdown
@@ -8615,7 +8634,7 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
         </SettingsRow>
         <SettingsRow
           label="翻译引擎"
-          hint="优先使用所选引擎，失败自动回退其余引擎。"
+          hint="优先用所选引擎，失败自动换下一个（默认 Google → Bing → MyMemory）。"
         >
           <WorkshopDropdown
             ariaLabel="翻译引擎"
@@ -8634,9 +8653,9 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
           <HintDot
             label="网络中转说明"
             text={
-              "大陆网络直连 Steam 创意工坊会失败：默认经中转服务器访问工坊列表、项目详情和开发者新闻，预览图加载失败时也走中转兜底。\n\n" +
-              "「自动」= 先试直连，失败自动切中转；「中转优先」= 一直走中转；「仅直连」= 不用中转（直连被墙时会打不开）。\n\n" +
-              "UU 这类只加速 Steam 客户端的工具不会接管启动器，开着也仍需中转；如果你装了 Clash / V2Ray 等带本地端口的代理，填在下面通常比中转更快。"
+              "大陆网络直连创意工坊会失败，默认经中转访问工坊列表、详情、新闻和预览图。\n\n" +
+              "「自动」先试直连，失败切中转；「中转优先」一直走中转；「仅直连」不走中转。\n\n" +
+              "UU 只加速 Steam 客户端，不接管启动器；装了 Clash / V2Ray 等本地代理的话，填在下面通常更快。"
             }
           />
         }
@@ -8686,7 +8705,7 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
         </SettingsRow>
         <SettingsRow
           label="本地代理"
-          hint="Clash / V2Ray 等本地代理，通常比中转更快。"
+          hint="可选，通常比中转快。"
         >
           <VStack align="flex-end" gap="2">
             <HStack align="center" gap="2" wrap="wrap">
@@ -8742,14 +8761,14 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
     <Box className="pz-panel pz-translator-settings-panel">
       <Text color="gray.900" fontSize="lg" fontWeight="700">翻译器</Text>
       <Text color="gray.500" fontSize="sm" mt="1">
-        翻译自定义文本，与开发者新闻、创意工坊详情使用同一条翻译线路（默认 Google 优先，失败自动回退；可在 设置 › 通用 › 翻译引擎 里手动指定）。
+        翻译自定义文本，和开发者新闻、创意工坊详情走同一条线路。
       </Text>
 
       <HStack align="center" gap="4" justify="space-between" mt="4" wrap="wrap">
         <Box flex="1" minW="240px">
           <Text color="gray.800" fontSize="sm" fontWeight="700">目标语言</Text>
           <Text color="gray.500" fontSize="xs" mt="1">
-            默认取「通用 › 翻译语言」，在这里改只影响本页，不会改全局设置。
+            默认用「通用 › 翻译语言」，这里改只影响本页。
           </Text>
         </Box>
         <WorkshopDropdown
@@ -8790,7 +8809,7 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
               void translateCustomText();
             }
           }}
-          placeholder="输入要翻译的文本；按行翻译，空行会保留。Ctrl + Enter 开始翻译。"
+          placeholder="输入要翻译的文本，按行翻译，空行保留。Ctrl + Enter 开始。"
           rows={8}
           value={translatorSource}
         />
@@ -8870,13 +8889,13 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
     <Box className="pz-panel pz-mod-loader-settings-panel">
       <Text color="gray.900" fontSize="lg" fontWeight="700">模组加载器</Text>
       <Text color="gray.500" fontSize="sm" mt="1">
-        模组加载器负责让 JAR 模组在游戏里运行；下面的选择决定启动游戏时是否启用它。
+        让 JAR 模组能在游戏里运行。这里选启动时用哪种方案。
       </Text>
       <HStack align="center" gap="4" justify="space-between" mt="4" wrap="wrap">
         <Box flex="1" minW="240px">
           <Text color="gray.800" fontSize="sm" fontWeight="700">模组加载器方案</Text>
           <Text color="gray.500" fontSize="xs" mt="1">
-            更改会在下一次点「启动游戏」时生效；选「不使用」则保持游戏原有启动方式，不做任何修改。
+            下次点「启动游戏」时生效；选「不使用」保持原样。
           </Text>
         </Box>
         <WorkshopDropdown
@@ -8899,13 +8918,13 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
               <HintDot
                 label="启动时保留 JAR 模组启用状态说明"
                 text={
-                  "默认开启：启动器启动 / 扫描 JAR 列表时不再改动 mod.info / mod.info.disabled，而是把磁盘上当前的启用状态读作基准并更新记录。适合在游戏内或其它工具里直接管理 JAR 模组的情况。\n\n" +
-                  "关闭后：启动器会把上次记录的启用状态重新套用到 mod.info，保证工坊重新下载覆盖后仍能恢复你在启动器里的选择。"
+                  "开启：以磁盘上 mod.info / mod.info.disabled 的当前状态为准，不再改写模组文件。适合在游戏里或其它工具里管理 JAR 模组。\n\n" +
+                  "关闭：启动器把上次记录的启用状态写回 mod.info，工坊重新下载后也能恢复你的选择。"
                 }
               />
             </HStack>
             <Text color="gray.500" fontSize="xs" mt="1">
-              开启时读取当前启用状态作为基准，不会再用启动器的记录改写模组文件。
+              开启时以磁盘上的状态为准，不改写模组文件。
             </Text>
           </Box>
           <Switch.Root
@@ -8950,7 +8969,7 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
           </HStack>
           <Text color="gray.600" fontSize="sm">
             {detection.paths.zombieBuddy.installed
-              ? "已安装。JAR 模组管理页可以直接读取已加载的模组。"
+              ? "已安装，JAR 模组页可以直接读取。"
               : `缺少：${
                   detection.paths.zombieBuddy.missingComponents.join("、") || "未检测到加载器文件"
                 }`}
@@ -8972,7 +8991,7 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
             </HStack>
           )}
           <Text color="orange.700" fontSize="xs">
-            安装会自动备份并修改游戏的启动配置。JAR 模组可以运行本机代码，请确认你信任 ZombieBuddy 的来源。
+            安装会备份并修改游戏启动配置。JAR 模组能运行本机代码，请确认来源可信。
           </Text>
           {developerMode && (
             <Text color="gray.500" fontSize="xs">
@@ -8990,7 +9009,7 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
     <Box className="pz-panel pz-startup-settings-panel">
       <Text color="gray.900" fontSize="lg" fontWeight="700">启动</Text>
       <Text color="gray.500" fontSize="sm" mt="1">
-        启动背景、游戏内存、启动方式与内存清理；「极速启动」等实验性开关在「实验性功能」页。
+        启动背景、内存和启动方式。
       </Text>
 
       <Box mt="5" pt="4" borderTopWidth="1px" borderColor="gray.200">
@@ -9008,8 +9027,8 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
             </HStack>
             <Text color="gray.500" fontSize="xs" mt="1">
               {customGamePathEnabled
-                ? "已启用自定义游戏路径：启动始终从游戏文件进行，不再经过 Steam（Steam 登录 / 启动已禁用）。"
-                : "打开后点「启动游戏」不经过 Steam，直接用游戏目录自带的 JRE 启动；Steam 未运行时会自动把创意工坊模组联接进模组目录。"}
+                ? "已启用自定义游戏路径：启动不再经过 Steam。"
+                : "开启后点「启动游戏」直接用目录里的 JRE 启动，不经过 Steam；Steam 没运行时会自动联接工坊模组。"}
             </Text>
           </Box>
           <Switch.Root
@@ -9106,7 +9125,7 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
               启动背景
             </Text>
             <Text color="gray.500" fontSize="xs" mt="1">
-              选择启动页壁纸；内置背景、创意工坊背景、本机图片和壁纸效果都在这个菜单里。
+              选择启动页壁纸。
             </Text>
           </Box>
           <BackgroundMenu
@@ -9145,7 +9164,7 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
               游戏内存
             </Text>
             <Text color="gray.500" fontSize="xs" mt="1">
-              启动游戏时分配给游戏的 JVM 最大内存；拖动松手后自动保存。
+              分给游戏的最大内存，松手后自动保存。
             </Text>
           </Box>
           <Text color="blue.700" fontFamily="mono" fontSize="sm" fontWeight="700">
@@ -9213,8 +9232,7 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
               )}
             </HStack>
             <Text color="gray.500" fontSize="xs" mt="1">
-              后台每 10 秒检查一次系统内存占用，达到下面的阈值就自动清理一次（类似 PCL2 的「内存优化」）。
-              两次清理至少间隔 60 秒（打开激进清理后为 5 分钟）；正在运行的游戏不受影响。
+              每 10 秒检查一次内存占用，超过阈值就清理；两次至少间隔 60 秒，不影响正在运行的游戏。
             </Text>
             <Box mt="3" maxW="420px">
               <HStack justify="space-between" mb="1">
@@ -9277,8 +9295,7 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
               启动时清理内存
             </Text>
             <Text color="gray.500" fontSize="xs" mt="1">
-              点「启动游戏」时先清理一次，再把游戏拉起来。此时游戏还没开始占内存，清理效果最好；
-              清理失败或读不到内存状态都不会影响启动。
+              点「启动游戏」时先清理一次再启动；清理失败不影响启动。
             </Text>
           </Box>
           <Switch.Root
@@ -9303,10 +9320,10 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
               <HintDot
                 label="激进内存清理说明"
                 text={
-                  "常规清理只压各进程的工作集。「已提交」是进程持有的提交配额，外部工具无法回收，清理不会让这个数值回落。\n\n" +
-                  "打开后追加系统级清理：清空全系统工作集、刷新系统文件缓存、把已修改页写回磁盘，最后把待机缓存（Standby）标成空闲页——任务管理器里「可用内存」变大、「已缓存」下降靠的就是这几步。\n\n" +
-                  "代价是文件缓存被清掉后，接下来读盘会慢一些，建议只在内存吃紧时临时打开。系统级步骤需要管理员权限，权限不足时只剩工作集修剪。\n\n" +
-                  "静默清理在游戏运行时仍只用常规模式；手动清理在游戏运行时也会跳过全系统工作集，避免游戏卡顿。"
+                  "常规清理只压各进程的工作集，「已提交」不会下降。\n\n" +
+                  "打开后追加系统级清理：清空工作集、刷新文件缓存、把待机缓存转为空闲页，任务管理器里「可用内存」会变大。\n\n" +
+                  "代价是之后读盘会慢一些，建议只在内存吃紧时打开。系统级步骤需要管理员权限。\n\n" +
+                  "游戏运行时只做常规清理。"
                 }
               />
             </HStack>
@@ -9349,7 +9366,7 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
     <Box className="pz-panel pz-general-settings-panel">
       <Text color="gray.900" fontSize="lg" fontWeight="700">实验性功能</Text>
       <Text color="gray.500" fontSize="sm" mt="1">
-        还在打磨的新功能，默认关闭；出问题关掉就能回到原版流程。
+        默认关闭，出问题关掉即可。
       </Text>
       <SettingsSection
         title="极速启动"
@@ -9364,12 +9381,12 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
               <HintDot
                 label="极速启动说明"
                 text={
-                  "让游戏跳过启动时的模组全量扫描，直接使用启动器预先整理好的模组清单，明显加快启动速度。任何一步出问题都会自动退回游戏原本的加载方式，不影响正常游玩。\n\n" +
-                  "需要通过本启动器的「启动游戏」按钮启动游戏。开启时会先备份游戏的启动配置（原文件保存在 .pzmanager\\fast-launch-backup），关闭时自动恢复。" +
+                  "跳过启动时的模组全量扫描，直接用启动器整理好的清单，启动更快。出错会自动退回游戏原本的加载方式。\n\n" +
+                  "需要从启动器点「启动游戏」。开启时自动备份启动配置（.pzmanager\\fast-launch-backup），关闭时恢复。" +
                   (modLoaderScheme === "zombieBuddy"
-                    ? "\n\n清单只包含「已启用」的 JAR 模组，会一直保留：改动模组后想立即生效，到「模组管理 › JAR」点一次「刷新 JAR 列表」即可。"
+                    ? "\n\n清单只含已启用的 JAR 模组，改动后到「模组管理 › JAR」点一次「刷新 JAR 列表」。"
                     : "") +
-                  "\n\n此功能会修改游戏的启动方式，建议只在单机或自建服务器环境使用。"
+                  "\n\n建议只在单机或自建服务器使用。"
                 }
               />
             </HStack>
@@ -9410,7 +9427,7 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
       >
         <SettingsRow
           label="启动游戏后自动连入服务器"
-          hint="打开开关并填好地址后，从启动器点「启动游戏」（Steam / 游戏文件方式都支持）。游戏进入主菜单时会自动发起连接；游戏收藏里保存过该服务器密码时优先用收藏的。"
+          hint="填好地址后从启动器启动游戏（Steam / 游戏文件方式都行），进主菜单时自动连接；游戏里保存过密码就优先用保存的。"
         >
           <Switch.Root
             aria-label="启动游戏后自动连入服务器"
@@ -9428,7 +9445,7 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
               if (autoJoinTarget.trim()) {
                 queueAutoJoinSave(true, autoJoinTarget, autoJoinPassword);
               } else {
-                showToast("请先在下方填写服务器地址，填好失焦或回车即保存生效。", "notice");
+                showToast("先填服务器地址，回车或点别处保存。", "notice");
               }
             }}
           >
@@ -9442,7 +9459,7 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
           <>
             <SettingsRow
               label="服务器地址"
-              hint="格式 主机:端口，例如 1.2.3.4:16261 或 play.example.com:16261（暂不支持 IPv6）。"
+              hint="主机:端口，例如 1.2.3.4:16261 或 play.example.com:16261，不支持 IPv6。"
             >
               <Input
                 aria-label="自动加入的服务器地址"
@@ -9460,7 +9477,7 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
             </SettingsRow>
             <SettingsRow
               label="服务器密码（可选）"
-              hint="仅当收藏夹里没有保存该服务器密码时使用。密码保存在启动器设置里，启动时经游戏原生 +password 参数传入（不写进游戏目录），日志只记位数不记明文。"
+              hint="游戏里没保存这个服务器的密码时才用。密码存在启动器设置里，通过游戏的 +password 参数传入，不写进游戏目录。"
             >
               <Input
                 aria-label="自动加入的服务器密码"
@@ -9487,10 +9504,9 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
         ) : null}
       </SettingsSection>
       <Text color="gray.500" fontSize="xs" mt="3">
-        实现说明：往游戏目录 media/lua/client/ 写一个 PZL2 的钩子（pzm_autojoin.lua，散装
-        Lua 游戏会自动加载），主菜单就绪后调用与直连弹窗「连接」按钮相同的官方 API；
-        模组同步确认、密码错误、Google 二次验证等弹窗仍会正常出现，不想自动连时在游戏里点返回即可。
-        游戏大版本更新清掉钩子后，下一次从启动器启动会自动重装。
+        实现说明：往游戏目录写一个钩子（media/lua/client/pzm_autojoin.lua），主菜单就绪后自动点一次「连接」。
+        模组同步、密码错误等弹窗照常出现，不想连时在游戏里点返回即可。
+        游戏大版本更新后，下次从启动器启动会自动重装钩子。
       </Text>
       <SettingsSection
         title="模组安全扫描"
@@ -9506,15 +9522,15 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
     <Box className="pz-panel pz-developer-settings-panel">
       <Text color="gray.900" fontSize="lg" fontWeight="700">开发者选项</Text>
       <Text color="gray.500" fontSize="sm" mt="1">
-        面向调试与排障的破坏性操作，仅在开发者模式下显示。
+        调试用的破坏性操作，仅在开发者模式下显示。
       </Text>
       <Box mt="5" pt="4" borderTopWidth="1px" borderColor="gray.200">
         <HStack align="center" gap="4" justify="space-between" wrap="wrap">
           <Box flex="1" minW="240px">
             <Text color="gray.800" fontSize="sm" fontWeight="700">清除启动器用户数据</Text>
             <Text color="gray.500" fontSize="xs" mt="1">
-              删除 %USERPROFILE%\Zomboid\.pzmanager 下的全部启动器数据：设置、JAR 模组状态、模组预设、日志、背景图、反馈记录、极速启动备份和版本备份。
-              不会影响游戏本体、存档和模组文件；清除后重启启动器恢复默认设置。
+              删除 %USERPROFILE%\Zomboid\.pzmanager 下的启动器数据：设置、JAR 模组状态、预设、日志、背景图、反馈记录、极速启动备份和版本备份。
+              不影响游戏本体、存档和模组文件；清除后重启恢复默认设置。
             </Text>
           </Box>
           <Button
@@ -9545,7 +9561,7 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
     <Box className="pz-panel pz-about-panel">
       <Text color="gray.900" fontSize="lg" fontWeight="700">关于</Text>
       <Text color="gray.500" fontSize="sm" mt="1">
-        PZL2 的版本与作者信息。
+        版本与作者信息。
       </Text>
       <Box mt="4">
         <Text color="gray.800" fontSize="sm" fontWeight="700">作者</Text>
@@ -9618,8 +9634,8 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
           ) : null}
         </HStack>
         <Text color="gray.500" fontSize="sm" mt="2">
-          PZL2（Plain Zomboid Launcher 2）是 Project Zomboid（僵尸毁灭工程）的 Windows 桌面启动器 + 模组管理器：
-          整合创意工坊订阅、JAR 模组管理、内置翻译器与下载器，不修改游戏本体。
+          Project Zomboid 的 Windows 启动器和模组管理器。
+          管理创意工坊订阅和 JAR 模组，自带翻译和下载，不改游戏本体。
         </Text>
       </Box>
       <Box mt="5" pt="4" borderTopWidth="1px" borderColor="gray.200">
@@ -9627,7 +9643,7 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
           <Box flex="1" minW="240px">
             <Text color="gray.800" fontSize="sm" fontWeight="700">反馈问题</Text>
             <Text color="gray.500" fontSize="xs" mt="0.5">
-              点击该按钮仅会上传 {feedbackCutoffLabel} 前最后一次启动的日志，请确保您的问题是该次启动时发生的。
+              只上传 {feedbackCutoffLabel} 前最后一次启动的日志，请确认问题出在那次启动。
             </Text>
           </Box>
           <Button
@@ -9708,7 +9724,7 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
               )}
             </HStack>
             <Text color="gray.500" fontSize="xs" mt="0.5">
-              撤销后下一次启动会重新弹出隐私协议，需要重新同意才能继续使用启动器。
+              撤销后下次启动会重新弹出协议。
             </Text>
           </Box>
           <Button
@@ -9821,7 +9837,7 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
       <Box mt="5" pt="4" borderTopWidth="1px" borderColor="gray.200">
         <Text color="gray.800" fontSize="sm" fontWeight="700">开源项目参考</Text>
         <Text color="gray.500" fontSize="xs" mt="0.5">
-          本启动器部分功能的实现思路参考了以下开源项目，感谢作者与社区的贡献。
+          部分功能参考了这些开源项目：
         </Text>
         <Stack className="pz-about-projects" gap="1" mt="2">
           {[
@@ -9989,7 +10005,7 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
             <Text color="gray.900" fontSize="lg" fontWeight="700">游戏版本</Text>
             <HintDot
               label="游戏版本说明"
-              text={"把整个游戏目录存成一个版本，以后随时能切回来。第一次是完整保存，之后只记录改动过的文件。\n\n保存或还原前请先关闭游戏。也建议在 Steam 里把 Project Zomboid 设为「仅在我启动此游戏时更新」，免得在后台被自动更新。"}
+              text={"把整个游戏目录存成一个版本，以后可以切回来。第一次完整保存，之后只记录改动的文件。\n\n保存或还原前请先关闭游戏。也建议在 Steam 里把游戏设为「仅在我启动此游戏时更新」。"}
             />
           </HStack>
         </Box>
@@ -10096,7 +10112,7 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
               </Menu.Root>
               <HintDot
                 label="保存版本说明"
-                text={"「完整保存」把当前文件全部复制一份，占空间但最稳；「保存变化」只记录和上次不同的文件，省空间。都在后台进行，进度见下方。\n\n装了 PZ Optimization 时，还原前会自动卸载、完成后重新安装；想保留原版状态请先到「支持库」卸载。"}
+                text={"「完整保存」复制全部文件，占空间但最稳；「保存变化」只记录和上次不同的文件。都在后台进行，进度见下方。\n\n还原时 PZ Optimization 会自动卸载、完成后重装；想保留原版状态请先到「支持库」卸载。"}
               />
             </HStack>
           </Box>
@@ -10106,7 +10122,7 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
               <Text color="gray.800" fontSize="sm" fontWeight="700">备份保存位置</Text>
               <HintDot
                 label="备份保存位置说明"
-                text={"默认放在用户目录的 Zomboid\\.pzmanager\\versions。\n\n换位置不会搬走已有的备份，需要自己复制过去。修改路径后失焦、或选完文件夹都会立即保存。"}
+                text={"默认在 Zomboid\\.pzmanager\\versions。\n\n换位置不会搬走已有备份，需要自己复制过去；改完失焦或选完文件夹即保存。"}
               />
             </HStack>
             <HStack gap="2" mt="1" wrap="wrap">
@@ -10155,7 +10171,7 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
                   <Text color="gray.800" fontSize="sm" fontWeight="700">多线程加速</Text>
                   <HintDot
                     label="多线程加速说明"
-                    text="同时读写多个文件，保存和还原会快一些。机械硬盘反而变慢时可以关掉，改成逐个处理。"
+                    text="同时读写多个文件，保存和还原更快；机械硬盘变慢时可以关掉。"
                   />
                 </HStack>
               </Box>
@@ -10180,7 +10196,7 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
                   <Text color="gray.800" fontSize="sm" fontWeight="700">保存时同时备份模组</Text>
                   <HintDot
                     label="保存时同时备份模组说明"
-                    text="保存游戏版本时，把当前启用的模组也各存一份；以后还原这个游戏版本，模组会一起回到当时的样子。没启用的模组不受影响。"
+                    text="保存时把当前启用的模组也各存一份，还原时一起恢复。没启用的模组不受影响。"
                   />
                 </HStack>
               </Box>
@@ -10224,7 +10240,7 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
             <Text color="gray.900" fontSize="lg" fontWeight="700">历史版本</Text>
             <HintDot
               label="历史版本说明"
-              text={"保存过的游戏版本都在这里，最新的在最上面。\n\n可以查看每个版本改了哪些文件、还原到这个版本，或删除任意版本；后面的版本依赖它时会先自动转换为独立版本。还原前请先关闭游戏。"}
+              text={"保存过的版本都在这里，最新的在最上面。\n\n可以查看改动、还原或删除；被后面版本依赖时会先转为独立版本。还原前请先关闭游戏。"}
             />
           </HStack>
           <Text color="gray.500" fontSize="xs" mt="1">
@@ -10336,7 +10352,7 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
                                 disabled={versionBusy}
                                 onClick={() => void convertVersion(record)}
                                 size="xs"
-                                title="和最近的完整备份重新比对、重写增量包；之后可删除它之前的旧版本"
+                                title="和最近的完整备份重新比对并重写增量包，之后可删除之前的旧版本"
                                 variant="ghost"
                               >
                                 转换为独立版本
@@ -10366,7 +10382,7 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
                                 colorPalette="red"
                                 disabled
                                 size="xs"
-                                title="第一个完整备份还被后面的版本依赖，不能删除；先删掉它后面的版本。"
+                                title="后面的版本还依赖它，先删掉后面的版本。"
                                 variant="ghost"
                               >
                                 删除
@@ -10377,7 +10393,7 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
                               disabled={versionBusy}
                               onClick={() => void deleteVersionThrough(record)}
                               size="xs"
-                              title="删除这个版本和它之前的所有版本；之后的版本会重建成新的独立基准"
+                              title="删除这个版本和它之前的版本；后面的会重建成新的基准"
                               variant="ghost"
                             >
                               删除及更早
@@ -10523,7 +10539,7 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
             <Text color="gray.900" fontSize="lg" fontWeight="700">模组版本</Text>
             <HintDot
               label="模组版本说明"
-              text={"每个模组单独保存版本：第一次是完整保存，之后只记录改动的文件。也可以到「模组管理」里右键某个模组，选「版本记录」。\n\n保存和检查随时都能做；还原前请先关闭游戏。创意工坊的模组可能被 Steam 校验或更新覆盖掉。"}
+              text={"每个模组单独保存版本：第一次完整保存，之后只记录改动的文件。也可以在「模组管理」里右键模组选「版本记录」。\n\n还原前请先关闭游戏；工坊模组可能被 Steam 校验或更新覆盖。"}
             />
           </HStack>
         </Box>
@@ -10533,18 +10549,18 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
             disabled={modVersionBusy || !modVersionTargets?.length}
             onClick={saveModChanges}
             size="sm"
-            title="只保存有变化的模组：自动跳过没有改动的模组，并记成一条可整套还原的变更记录"
+            title="只保存有变化的模组，记成一条可整套还原的变更记录"
           >
-            一键保存模组变更
+            保存模组变更
           </Button>
           <Button
             colorPalette="blue"
             disabled={modVersionBusy || !modVersionTargets?.length}
             onClick={saveAllModVersions}
             size="sm"
-            title="把所有模组各存一个版本，记成一条可整套还原的整合包"
+            title="保存全部模组，记成一条可整套还原的整合包"
           >
-            一键保存全部模组
+            保存全部模组
           </Button>
           {/* 保存整合包耗时可能很长，中断入口放在页首按钮排，不用滚到底部进度框找。 */}
           {modVersionOperationRunning ? (
@@ -10573,7 +10589,7 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
         <SkeletonGate loading={!modVersionPacks} skeleton={<SkeletonList rows={2} lines={1} />}>
         {!modVersionPacks || modVersionPacks.length === 0 ? (
           <Text color="gray.500" fontSize="sm" mt="2">
-            还没有整合包。点「一键保存模组变更」或「一键保存全部模组」把当前模组存成一份，之后可以整套还原。
+            还没有整合包。点「保存模组变更」或「保存全部模组」存一份，之后可以整套还原。
           </Text>
         ) : (
           <Box className="pz-version-mod-list" mt="2">
@@ -10915,7 +10931,7 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
       <Box>
         <Text color="gray.900" fontSize="lg" fontWeight="700">百宝箱</Text>
         <Text color="gray.500" fontSize="xs" mt="1">
-          翻译、下载、运行状态与启动器日志集中在这里，随时可用。卡片按单列全宽排列。
+          翻译、下载、运行状态和启动器日志。
         </Text>
       </Box>
       <Box className="pz-toolbox-grid">
@@ -11036,8 +11052,8 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
               mt="1"
             >
               {gameOptions?.gameRunning
-                ? "游戏正在运行：当前只读。请先退出游戏再修改（游戏退出时会重写整个文件）。"
-                : "修改会立即写入 options.ini，部分设置需要重启游戏才生效。"}
+                ? "游戏正在运行，暂时只读。退出游戏后再改。"
+                : "修改会立即写入 options.ini，部分设置需重启游戏。"}
             </Text>
           </Box>
           <Button
@@ -11088,7 +11104,7 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
 
         {gameOptions && !gameOptions.exists ? (
           <Box px="4" pb="4">
-            <EmptyState text="还没有 options.ini：先启动并退出一次游戏，游戏才会生成这个文件。" />
+            <EmptyState text="没有 options.ini：先启动并退出一次游戏。" />
           </Box>
         ) : null}
 
@@ -11618,7 +11634,7 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
                       <Text color="gray.500" fontSize="xs" mt="1">
                         {mod.enabled
                           ? `加载顺序：${mod.loadOrder ?? "-"}`
-                          : "勾选此模组后，可使用“启用选中”批量启用（仅 B42 模组）"}
+                          : "勾选后可用「启用选中」批量启用。"}
                       </Text>
                     </Box>
                   </Box>
@@ -11707,7 +11723,7 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
               当前没有启用模组加载器
             </Text>
             <Text color="gray.500" fontSize="sm" mt="1">
-              JAR 模组需要加载器才能运行。要管理它们，请先到 设置 › 模组加载器 选择 ZombieBuddy。
+              JAR 模组需要加载器。先到 设置 › 模组加载器 选择 ZombieBuddy。
             </Text>
             <Button colorPalette="blue" mt="4" onClick={openModLoaderSettings} size="sm">
               前往 设置 › 模组加载器
@@ -11720,7 +11736,7 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
               请前往 设置 › 模组加载器 安装加载器
             </Text>
             <Text color="gray.500" fontSize="sm" mt="1">
-              安装完成后返回此页面读取已加载的 JAR 模组。
+              安装后回到这里刷新。
             </Text>
             <Button colorPalette="blue" mt="4" onClick={openModLoaderSettings} size="sm">
               前往 设置 › 模组加载器
@@ -11774,8 +11790,8 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
                 </HStack>
                 <Box className="pz-jar-conflict-details-shell" aria-hidden={!jarConflictExpanded}>
                   <Box className="pz-jar-conflict-details">
-                    <Text color="gray.500" fontSize="xs">仅基于已批准模组中解析到的注入器和方法名推断，实际冲突还取决于目标类、注入点和加载顺序。</Text>
-                    {approvedJarModCount < 2 ? <Text color="gray.600" fontSize="xs" mt="2">已批准模组不足两个，暂时无法进行模组间冲突判断。</Text> : injectionSearchActive && visibleJarModConflicts.length === 0 ? <Text color="gray.600" fontSize="xs" mt="2">没有模组拥有该注入项，或拥有它的模组之间没有检测到冲突。</Text> : jarModConflicts.length === 0 ? <Text color="green.700" fontSize="xs" mt="2">当前没有检测到共享注入器和方法名的潜在冲突。</Text> : <Stack className="pz-jar-conflict-list" gap="1" mt="2">{visibleJarModConflicts.map((conflict) => <HStack align="start" className="pz-jar-conflict-row" gap="2" key={`${conflict.risk}-${conflict.annotation}-${conflict.methodName}-${conflict.modIds.join("-")}`}><Badge colorPalette={jarConflictRiskPalette(conflict.risk)} size="sm">{jarConflictRiskLabel(conflict.risk)}</Badge><Text color="gray.600" fontFamily="mono" fontSize="xs" minW="0" overflowWrap="anywhere">{conflict.modIds[0]} ↔ {conflict.modIds[1]}：@{conflict.annotation} {conflict.methodName}</Text></HStack>)}</Stack>}
+                    <Text color="gray.500" fontSize="xs">按已批准模组里的注入器和方法名推断，实际是否冲突还看目标类、注入点和加载顺序。</Text>
+                    {approvedJarModCount < 2 ? <Text color="gray.600" fontSize="xs" mt="2">已批准模组不足两个，无法判断冲突。</Text> : injectionSearchActive && visibleJarModConflicts.length === 0 ? <Text color="gray.600" fontSize="xs" mt="2">没有模组使用这个注入项，或它们之间没有冲突。</Text> : jarModConflicts.length === 0 ? <Text color="green.700" fontSize="xs" mt="2">没有检测到冲突。</Text> : <Stack className="pz-jar-conflict-list" gap="1" mt="2">{visibleJarModConflicts.map((conflict) => <HStack align="start" className="pz-jar-conflict-row" gap="2" key={`${conflict.risk}-${conflict.annotation}-${conflict.methodName}-${conflict.modIds.join("-")}`}><Badge colorPalette={jarConflictRiskPalette(conflict.risk)} size="sm">{jarConflictRiskLabel(conflict.risk)}</Badge><Text color="gray.600" fontFamily="mono" fontSize="xs" minW="0" overflowWrap="anywhere">{conflict.modIds[0]} ↔ {conflict.modIds[1]}：@{conflict.annotation} {conflict.methodName}</Text></HStack>)}</Stack>}
                   </Box>
                 </Box>
               </Box>
@@ -12017,7 +12033,7 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
       <Box className="pz-mod-security-section">
         <HStack align="center" className="pz-mod-security-bar" gap="3" justify="space-between" wrap="wrap">
           <Text color="gray.500" fontSize="xs" flex="1" minW="240px">
-            静态体检：检查模组文件、JAR 字节码与 Lua 源码；只读本地文件、不联网、不修改模组。
+            检查模组文件、JAR 字节码和 Lua 源码，只读本地文件。
           </Text>
           <HStack className="pz-mod-header-tools" gap="2" wrap="wrap">
             <Button onClick={() => void openModSecurityLogFolder()} size="sm" title="每次扫描的报告都存档在 .pzmanager\mod-security-logs" variant="ghost">
@@ -12044,7 +12060,7 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
               {modSecurityLoading ? "正在扫描模组…" : "尚未扫描"}
             </Text>
             <Text color="gray.500" fontSize="sm" mt="1">
-              点击「开始扫描」检查全部已安装模组。首次扫描为每个模组建立文件基线，此后每次扫描会额外对比出新增脚本、可执行文件和被更新的 JAR。
+              点「开始扫描」检查全部已安装模组。首次扫描会建立文件基线，之后每次对比新增脚本、可执行文件和被更新的 JAR。
             </Text>
           </Box>
         ) : (
@@ -12114,7 +12130,7 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
               ))}
             </Stack>
             <Text color="gray.500" fontSize="xs" mt="3">
-              说明：静态扫描只检查已知的高风险特征（可执行文件、命令调用、网络访问、路径穿越、可疑脚本等），「未发现风险特征」不代表模组一定安全；合法模组也可能使用高级能力，请结合模组来源与作者判断。
+              静态扫描只检查已知高风险特征（可执行文件、命令调用、网络访问、路径穿越、可疑脚本等），未发现风险不代表一定安全，请结合来源和作者判断。
             </Text>
           </Box>
         )}
@@ -12488,27 +12504,32 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
           loading={modVersionDialogLoading}
           name={modVersionDialog.name}
           onClose={closeModVersionDialog}
-          onConvert={(record) =>
-            convertModVersion(modVersionDialog.rootPath, modVersionDialog.name, record)
-          }
-          onDelete={(record) => void deleteModVersion(modVersionDialog.rootPath, modVersionDialog.name, record)}
-          onDeleteThrough={(record) =>
-            void deleteModVersionThrough(
-              modVersionDialog.rootPath,
-              modVersionDialog.name,
-              record,
-            )
-          }
-          onRecord={() =>
-            recordModVersion({
-              rootPath: modVersionDialog.rootPath,
-              name: modVersionDialog.name,
-              versionCount: modVersionStatuses[modVersionDialog.rootPath]?.versions.length ?? 0,
-            })
-          }
-          onRestore={(record) =>
-            restoreModVersion(modVersionDialog.rootPath, modVersionDialog.name, record)
-          }
+          onConvert={(record) => {
+            const { rootPath, name } = modVersionDialog;
+            runFromModVersionDialog(() => void convertModVersion(rootPath, name, record));
+          }}
+          onDelete={(record) => {
+            const { rootPath, name } = modVersionDialog;
+            runFromModVersionDialog(() => void deleteModVersion(rootPath, name, record));
+          }}
+          onDeleteThrough={(record) => {
+            const { rootPath, name } = modVersionDialog;
+            runFromModVersionDialog(() => void deleteModVersionThrough(rootPath, name, record));
+          }}
+          onRecord={() => {
+            const { rootPath, name } = modVersionDialog;
+            runFromModVersionDialog(() =>
+              recordModVersion({
+                rootPath,
+                name,
+                versionCount: modVersionStatuses[rootPath]?.versions.length ?? 0,
+              }),
+            );
+          }}
+          onRestore={(record) => {
+            const { rootPath, name } = modVersionDialog;
+            runFromModVersionDialog(() => void restoreModVersion(rootPath, name, record));
+          }}
           onVerify={() => verifyModVersion(modVersionDialog.rootPath, modVersionDialog.name)}
           status={modVersionStatuses[modVersionDialog.rootPath] ?? null}
         />
@@ -12583,7 +12604,7 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
             >
               <Text color="gray.900" fontSize="lg" fontWeight="700">隐私协议与使用条款</Text>
               <Text color="gray.500" fontSize="xs" mt="1">
-                使用 PZL2 前请阅读并同意以下协议。页面加载不出来时，也可以直接看下方的要点。
+                使用前请阅读并同意以下协议。
               </Text>
               <Box className="pz-privacy-frame-wrap" mt="3">
                 <iframe
@@ -12681,7 +12702,7 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
               </HStack>
               {feedbackResult ? (
                 <Box mt="4">
-                  <Text color="gray.800" fontSize="sm" fontWeight="700">反馈已提交，感谢！</Text>
+                  <Text color="gray.800" fontSize="sm" fontWeight="700">反馈已提交</Text>
                   {feedbackResult.feedbackId && (
                     <Text color="gray.600" fontSize="xs" mt="1">编号：{feedbackResult.feedbackId}</Text>
                   )}
@@ -12700,22 +12721,21 @@ const [preview, setPreview] = useState<PreviewState | null>(null);
               ) : (
                 <>
                   <Text color="gray.500" fontSize="xs" mt="2">
-                    将上传启动器日志（%USERPROFILE%\Zomboid\.pzmanager\logs\launcher.log，最近 1 MB）、
-                    %TEMP%\overlay.log（最近一次游戏启动的部分）与 %USERPROFILE%\Zomboid\console.txt。
-                    日志可能包含游戏路径、Steam ID 等信息，仅用于排查问题。
+                    会上传启动器日志（launcher.log，最近 1 MB）、overlay.log 和 console.txt。
+                    日志可能包含游戏路径、Steam ID 等信息，只用于排查问题。
                   </Text>
                   <Textarea
                     aria-label="错误详情"
                     disabled={feedbackSubmitting}
                     mt="3"
                     onChange={(event) => setFeedbackDescription(event.currentTarget.value)}
-                    placeholder="请描述遇到的问题：做了什么操作、期望结果、实际结果。复现步骤越具体越好。"
+                    placeholder="描述遇到的问题：做了什么、期望什么、实际发生了什么。"
                     rows={6}
                     value={feedbackDescription}
                   />
                   <Box mt="2">
                     <Text color="gray.500" fontSize="xs">
-                      联系方式（选填，会附在描述末尾，方便回访）
+                      联系方式（选填）
                     </Text>
                     <Input
                       aria-label="联系方式"

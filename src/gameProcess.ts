@@ -51,15 +51,15 @@ export function launchTimeoutMessage(
 ): string {
   const seconds = Math.round(LAUNCH_START_TIMEOUT_MS / 1000);
   if (!steamRunning) {
-    return `启动超时：${seconds} 秒内没有拉起 Steam，已中断本次启动等待。请确认 Steam 已安装并能正常启动，然后重试。`;
+    return `启动超时：${seconds} 秒内没拉起 Steam。确认 Steam 已安装并能正常启动后重试。`;
   }
   if (diagnosis?.consoleUpdated) {
     // 后端认出的崩溃签名自带"诊断："开头；认不出时给一条能照着做的排查方向。
     const advice = diagnosis.diagnosis?.trim() ||
-      "请查看 console.txt 尾部与游戏目录下的 hs_err 日志；仍失败可先在「模组管理」停用最近新增或更新过的模组。";
-    return `启动超时：${seconds} 秒内没有检测到游戏进程，已中断本次启动等待。游戏的 console.txt 在本次启动后有更新：游戏已经起过一次又退出了（启动后闪退），不是 Steam 没有拉起。${advice}`;
+      "看 console.txt 尾部和游戏目录的 hs_err 日志；还不行就先停用最近新增或更新过的模组。";
+    return `启动超时：${seconds} 秒内没检测到游戏进程。console.txt 在本次启动后有更新，说明游戏起过又退出了（闪退），不是 Steam 没拉起。${advice}`;
   }
-  return `启动超时：${seconds} 秒内没有拉起游戏进程，已中断本次启动等待。Steam 正在运行，可能是更新未完成或被拦截，可直接重试。`;
+  return `启动超时：${seconds} 秒内没拉起游戏进程。Steam 在运行，可能是更新没完成，可以直接重试。`;
 }
 
 /** Steam 启动熔断后的补充诊断（后端 `diagnose_launch_timeout`）。 */
@@ -137,23 +137,23 @@ export function rejectWarningDialog(
   const sections: string[] = [];
   if (rejected.length > 0) {
     sections.push(
-      `被游戏拒绝加载的模组（${rejected.length} 个，常见原因：模组的版本要求高于当前游戏版本，或依赖链上指向了这类模组）：\n${rejectWarningList(rejected)}。\n如需恢复，请把游戏和模组更新到同一版本。`,
+      `被游戏拒绝加载的模组（${rejected.length} 个，通常是模组要求的游戏版本高于当前版本）：\n${rejectWarningList(rejected)}。\n把游戏和模组更新到同一版本即可恢复。`,
     );
   }
   if (blocked.length > 0) {
     sections.push(
-      `Java 部分被 ZombieBuddy 拒绝加载的模组（${blocked.length} 个；它们的 Lua 部分已正常加载，只是 jar 没有生效）：\n${rejectWarningList(blocked.map((mod) => `${mod.name}（${mod.reason}）`))}。\n拒绝记录保存在 %USERPROFILE%\\.zombie_buddy\\mod_approvals.json；要恢复，请在 ZombieBuddy 的审批里重新允许这些模组。`,
+      `Java 部分被 ZombieBuddy 拒绝加载的模组（${blocked.length} 个；Lua 部分已加载，jar 没生效）：\n${rejectWarningList(blocked.map((mod) => `${mod.name}（${mod.reason}）`))}。\n记录在 %USERPROFILE%\\.zombie_buddy\\mod_approvals.json；要恢复，在 ZombieBuddy 的审批里重新允许这些模组。`,
     );
   }
   if (missing.length > 0) {
     sections.push(
-      `启用了但本机找不到的模组（${missing.length} 个，没有安装，或已被移走）：\n${rejectWarningList(missing)}。`,
+      `启用了但本机找不到的模组（${missing.length} 个，没装或已被移走）：\n${rejectWarningList(missing)}。`,
     );
   }
   if (sections.length === 0) return null;
   return {
     title: rejected.length > 0 || blocked.length > 0 ? "有模组被拒绝加载" : "有启用的模组本机未找到",
-    body: `${sections.join("\n\n")}\n\n完整列表见启动器日志（launcher.log）。游戏将继续启动。`,
+    body: `${sections.join("\n\n")}\n\n完整列表见启动器日志。游戏会继续启动。`,
   };
 }
 

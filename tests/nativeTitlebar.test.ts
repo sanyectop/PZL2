@@ -18,7 +18,7 @@ test("native titlebar toggle lives in the appearance section with a reason", () 
   assert.match(appSource, /setNativeTitlebar\(Boolean\(settingsResult\.value\.nativeTitlebar\)\)/);
   assert.match(appSource, /invoke\("save_native_titlebar", \{ enabled \}\)/);
   assert.match(appSource, /原生窗口标题栏/);
-  assert.match(appSource, /无法拖动时用它兜底/);
+  assert.match(appSource, /拖不动时用这个/);
   assert.match(
     appSource,
     /onCheckedChange=\{\(details\) => void updateNativeTitlebar\(details\.checked\)\}/,
@@ -42,7 +42,7 @@ test("titlebar and overlay color sit in 外观, not in 通用", () => {
   assert.doesNotMatch(general, /原生窗口标题栏/);
   assert.doesNotMatch(general, /覆盖层背景色/);
   assert.match(appearance, /label="原生窗口标题栏"/);
-  assert.match(appearance, /label="覆盖层背景色"/);
+  assert.match(appearance, /label="覆盖层背景色（旧版）"/);
 });
 
 test("backend persists the flag and applies decorations at startup", () => {

@@ -172,7 +172,7 @@ test("crash report lists suspect jar mods in a scrollable bottom section", () =>
   // 弹窗底部清单：独立滚动区 + 选中态标签。
   assert.match(cssSource, /\.pz-crash-report-suspect-list \{[^}]*max-height[^}]*overflow-y: auto/s);
   assert.match(appSource, /pz-crash-report-suspect-list/);
-  assert.match(appSource, /没有找到引用该注入项的 JAR 模组/);
+  assert.match(appSource, /没有 JAR 模组引用这个注入项/);
 });
 
 test("crash report dialog plays the shared exit animation on close", () => {

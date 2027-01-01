@@ -34,7 +34,7 @@ test("enabling fast launch asks for confirmation first", () => {
 test("warning dialog states the risk and requires explicit confirmation", () => {
   assert.match(appSource, /aria-label="开启极速启动"/);
   assert.match(appSource, /开启极速启动？/);
-  assert.match(appSource, /极速启动会修改游戏的启动方式/);
+  assert.match(appSource, /会修改游戏的启动方式/);
   assert.match(appSource, /仍要开启/);
   assert.match(appSource, />取消</);
   assert.match(cssSource, /\.pz-fast-launch-dialog\s*\{[^}]*width:\s*min\(32rem, 100%\);/s);
@@ -45,7 +45,7 @@ test("fast launch description collapses into a hint dot", () => {
   const hintAt = appSource.indexOf('label="极速启动说明"');
   assert.ok(hintAt >= 0);
   const hintBlock = appSource.slice(hintAt, appSource.indexOf("/>", hintAt));
-  assert.match(hintBlock, /让游戏跳过启动时的模组全量扫描/);
+  assert.match(hintBlock, /跳过启动时的模组全量扫描/);
   assert.match(hintBlock, /fast-launch-backup/);
   // 原来的说明不再作为可见段落出现，只保留阻塞性提示和缓存状态。
   assert.doesNotMatch(

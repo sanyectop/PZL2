@@ -59,15 +59,15 @@ test("steam launch timeout message tells a startup crash apart from steam not st
   // Steam 拉起的游戏拿不到退出码：console.txt 被这次启动改写过 = 起过一次又闪退。
   assert.equal(launchTimeoutMessage(true, null), launchTimeoutMessage(true));
   const crashed = launchTimeoutMessage(true, { consoleUpdated: true, diagnosis: null });
-  assert.match(crashed, /起过一次又退出/);
+  assert.match(crashed, /起过又退出/);
   assert.match(crashed, /hs_err/);
-  assert.doesNotMatch(crashed, /可能是更新未完成或被拦截/);
+  assert.doesNotMatch(crashed, /可能是更新没完成/);
   const diagnosed = launchTimeoutMessage(true, { consoleUpdated: true, diagnosis: "诊断：xxx" });
   assert.ok(diagnosed.endsWith("诊断：xxx"));
   // Steam 没起来时不看 console。
   assert.match(
     launchTimeoutMessage(false, { consoleUpdated: true, diagnosis: null }),
-    /没有拉起 Steam/,
+    /没拉起 Steam/,
   );
 });
 
@@ -99,7 +99,7 @@ test("reject warning dialog keeps game, ZombieBuddy and missing mods apart", () 
   assert.match(sections[0], /^被游戏拒绝加载的模组（1 个[\s\S]*\nBasileDoors3D。/);
   assert.match(sections[1], /^Java 部分被 ZombieBuddy 拒绝加载的模组（1 个[\s\S]*\nViewpointUI（r）。/);
   assert.match(sections[2], /^启用了但本机找不到的模组（1 个[\s\S]*\nGhostMod。$/);
-  assert.match(sections[3], /launcher\.log/);
+  assert.match(sections[3], /启动器日志/);
 
   // 只有本机没装的：不叫「被拒绝」。
   const missingOnly = rejectWarningDialog({
@@ -215,11 +215,11 @@ test("launch wait breaks only after the timeout with no game process", () => {
 
 test("launch timeout message points at the right culprit", () => {
   const steamDown = launchTimeoutMessage(false);
-  assert.match(steamDown, /没有拉起 Steam/);
+  assert.match(steamDown, /没拉起 Steam/);
   assert.match(steamDown, /15 秒/);
   const steamUp = launchTimeoutMessage(true);
-  assert.match(steamUp, /没有拉起游戏进程/);
-  assert.match(steamUp, /Steam 正在运行/);
+  assert.match(steamUp, /没拉起游戏进程/);
+  assert.match(steamUp, /Steam 在运行/);
   assert.notEqual(steamDown, steamUp);
 });
 

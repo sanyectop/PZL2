@@ -41,7 +41,7 @@ test("update check labels a self-newer build as unknown version with a BETA tag"
   assert.match(appSource, /DevBuild \{launcherUpdate\.devBuildId\}/);
   assert.match(appSource, /\) : launcherUpdate\.unknownVersion \? \(\s*<Badge colorPalette="purple" size="sm">BETA<\/Badge>/);
   assert.match(appSource, /当前是内测版本 DevBuild \$\{status\.devBuildId\}。/);
-  assert.match(appSource, /当前是未知版本（v\$\{status\.currentVersion\}），比更新源发布的还新。/);
+  assert.match(appSource, /当前版本 v\$\{status\.currentVersion\} 比更新源还新。/);
   // 关于页顶部：内测构建显示基础版本 + DevBuild 徽标。
   assert.match(appSource, /v\{APP_DEV_BUILD\?\.base \?\? appManifest\.version\}/);
 });

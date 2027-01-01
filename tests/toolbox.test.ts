@@ -49,7 +49,7 @@ test("the toolbox page stacks the four tools as full-width cards", () => {
   assert.match(block, /\{consoleContent\}/);
   assert.match(block, /className="pz-toolbox-card">\{launcherLogSettingsContent\}/);
   // 文案与新布局一致：不再是“瀑布流”。
-  assert.match(appSource, /卡片按单列全宽排列/);
+  assert.match(appSource, /翻译、下载、运行状态和启动器日志。/);
   assert.doesNotMatch(appSource, /卡片按瀑布流排列/);
 
   // 控制台卡片自己带标题和分隔线（原来这一页没有标题）

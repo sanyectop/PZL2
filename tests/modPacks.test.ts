@@ -74,13 +74,13 @@ test("save-changes picks only mods with pending changes and records a restorable
   assert.match(backendSource, /kind: mod_versioning::PACK_KIND_CHANGES\.to_string\(\)/);
   assert.match(backendSource, /已记为变更记录/);
   assert.match(backendSource, /            start_mod_version_save_changes,/);
-  assert.match(appSource, /一键保存模组变更/);
+  assert.match(appSource, /保存模组变更/);
   assert.match(appSource, /"start_mod_version_save_changes"/);
   assert.match(appSource, /update\.operation === "modSaveChanges"/);
 });
 
 test("mod version tab exposes the save-all button and the pack list", () => {
-  assert.match(appSource, />\s*一键保存全部模组\s*</);
+  assert.match(appSource, />\s*保存全部模组\s*</);
   assert.match(appSource, /function saveAllModVersions\(/);
   assert.match(appSource, /function restoreModVersionPack\(/);
   assert.match(appSource, /function deleteModVersionPack\(/);

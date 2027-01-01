@@ -383,7 +383,7 @@ test("privacy consent modal embeds the online policy at 75% with a browser link"
 test("about page shows privacy consent status with a revoke button", () => {
   assert.match(appSource, /async function revokePrivacyConsent\(\) \{/);
   assert.match(appSource, /invoke\("clear_privacy_consent"\)/);
-  assert.match(appSource, /撤销后会立即重新弹出同意框/);
+  assert.match(appSource, /撤销后会重新弹出同意框/);
   assert.match(rustSource, /fn clear_privacy_consent\(\)/);
 });
 
@@ -461,8 +461,8 @@ test("memory slider saves on release and rolls back on failure", () => {
 
 test("delete affordances explain themselves and support batch cleanup", () => {
   // 根基准不可删时按钮禁用+原因，而不是凭空消失。
-  assert.match(appSource, /第一个完整备份还被后面的版本依赖，不能删除/);
-  assert.match(appSource, /title="第一个完整备份还被后面的版本依赖，不能删除；先删掉它后面的版本。"/);
+  assert.match(appSource, /后面的版本还依赖它，先删掉后面的版本/);
+  assert.match(appSource, /title="后面的版本还依赖它，先删掉后面的版本。"/);
   // 「删除及更早」：一次清掉目标之前的所有版本，后端自动重建成新基准。
   assert.match(appSource, /deleteVersionThrough\(record\)/);
   assert.match(appSource, /deleteModVersionThrough\(target\.rootPath, target\.name, record\)/);

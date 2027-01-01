@@ -201,7 +201,7 @@ function AccountNameDialog({
             </Button>
           </HStack>
           <Text color="gray.600" fontSize="sm" mt="3">
-            只影响启动器里显示的名字，不会修改 Steam 账号。留空并保存即可恢复默认。
+            只改启动器里显示的名字，不影响 Steam 账号；留空保存即可恢复默认。
           </Text>
           <Input
             aria-label="用户名"

@@ -5178,6 +5178,33 @@ body {
   color: var(--pz-accent-strong);
 }
 
+.pz-developer-news-content .bbcode-dynamiclink {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  margin: 0.45rem 0;
+  padding: 0.6rem 0.75rem;
+  border: 1px solid var(--pz-line);
+  border-radius: var(--pz-radius-sm);
+  background: var(--pz-fill-subtle);
+  color: var(--pz-text-strong);
+  font-size: var(--pz-font-base);
+  font-weight: 600;
+  line-height: 1.5;
+  text-decoration: none;
+  transition: border-color 0.15s ease;
+}
+
+.pz-developer-news-content .bbcode-dynamiclink:hover {
+  border-color: var(--pz-accent-strong);
+}
+
+.pz-developer-news-content .bbcode-dynamiclink-meta {
+  color: var(--pz-text-muted);
+  font-size: var(--pz-font-xs);
+  font-weight: 500;
+}
+
 .pz-news-source-link {
   margin-top: 0.5rem;
   padding-inline: 0 !important;

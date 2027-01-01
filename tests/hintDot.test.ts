@@ -28,8 +28,8 @@ test("long descriptions are no longer rendered as visible paragraphs", () => {
   assert.doesNotMatch(appSource, /<Text[^>]*>\s*「完整保存」把当前文件全部复制一份/);
   assert.doesNotMatch(appSource, /<Text[^>]*>\s*把整个游戏目录存成一个版本/);
   // 原文案完整保存在提示内容里
-  assert.match(appSource, /text="同时读写多个文件，保存和还原会快一些/);
-  assert.match(appSource, /text=\{"「完整保存」把当前文件全部复制一份/);
+  assert.match(appSource, /text="同时读写多个文件，保存和还原更快/);
+  assert.match(appSource, /text=\{"「完整保存」复制全部文件/);
   assert.match(appSource, /text=\{"把整个游戏目录存成一个版本/);
 });
 

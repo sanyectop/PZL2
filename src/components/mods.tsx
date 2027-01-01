@@ -431,7 +431,7 @@ export function ZombieBuddyLoaderPanel({
           {developerMode && (
             <>
               <Text color="gray.500" fontSize="xs">
-                这是 JAR 模组加载器，不属于普通 Lua 可排序模组。安装并启用后，ZombieBuddy 会负责审批和加载带 @Patch / @Exposer 注解的 JAR。
+                JAR 模组加载器，不在 Lua 排序范围内。启用后由 ZombieBuddy 加载带 @Patch / @Exposer 注解的 JAR。
               </Text>
               <HStack gap="3" mt="2" wrap="wrap">
                 <Text color="gray.600" fontSize="xs">Workshop ID：{ZOMBIE_BUDDY_WORKSHOP_ID}</Text>

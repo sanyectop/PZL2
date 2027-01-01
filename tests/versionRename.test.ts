@@ -32,7 +32,7 @@ test("重命名弹窗：必填、回车确认、Esc 取消、限长 60", () => {
   assert.match(dialog, /const confirmDisabled = busy \|\| !trimmed;/);
   assert.match(dialog, /event\.key === "Enter" && !confirmDisabled/);
   assert.match(dialog, /event\.key === "Escape"/);
-  assert.match(dialog, /只改这条版本的显示名/);
+  assert.match(dialog, /只改显示名/);
 });
 
 test("后端 rename_version 只改 label，并统一去空白 / 限长", () => {

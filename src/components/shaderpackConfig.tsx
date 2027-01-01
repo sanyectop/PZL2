@@ -289,8 +289,7 @@ export function ShaderpackConfigDialog({
                   </Badge>
                   {!info.packIdMatched ? (
                     <Text color="orange.500" fontSize="xs" flex="1" minW="0">
-                      按文件名推导的 packId，live 文件里还没有它的键；建议先在游戏内打开一次该包的
-                      设置，让 Viewpoint 写入真实键后再核对。
+                      live 文件里还没有这个包，建议先在游戏里打开一次该包设置再核对。
                     </Text>
                   ) : null}
                 </HStack>
@@ -434,8 +433,7 @@ export function ShaderpackConfigDialog({
 
           <Box borderTopColor="gray.200" borderTopWidth="1px" flexShrink={0} mt="3" pt="3">
             <Text color="gray.500" fontSize="xs">
-              保存的覆写在下次启动游戏时写入 viewpoint-live.properties（只改该包的 minecraft
-              参数），游戏退出后整文件还原——游戏内当次对该包的改动不会保留。
+              下次启动游戏时写入 viewpoint-live.properties（只改该包参数），退出后还原。
               {info && changedCount > 0 ? ` 本次将覆写 ${changedCount} 项。` : ""}
             </Text>
             <HStack gap="2" justify="flex-end" mt="2" wrap="wrap">

@@ -212,6 +212,95 @@ fn sanitize_feed_html(input: &str) -> String {
     out
 }
 
+/// 反转义 `sanitize_feed_html` 转义过的属性值（只处理 URL 里常见的几个）。
+fn decode_basic_entities(value: &str) -> String {
+    value
+        .replace("&quot;", "\"")
+        .replace("&#39;", "'")
+        .replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&amp;", "&")
+}
+
+/// 从 BBCode 开标签的属性串里取一个属性值；兼容被转义成 `&quot;` / `&#39;`
+/// 的引号、原生引号与不带引号的写法。
+fn bbcode_attr(attrs: &str, name: &str) -> Option<String> {
+    let pattern = format!(
+        r#"(?is)(?:\s|^){name}\s*=\s*(?:&quot;(.*?)&quot;|&#39;(.*?)&#39;|"([^"]*)"|'([^']*)'|([^\s\]]+))"#
+    );
+    let regex = Regex::new(&pattern).ok()?;
+    let captures = regex.captures(attrs)?;
+    captures
+        .iter()
+        .skip(1)
+        .flatten()
+        .next()
+        .map(|value| decode_basic_entities(value.as_str().trim()))
+}
+
+/// Steam 商店链接拆出 (appid, 从 slug 还原的游戏名)。
+fn steam_store_app(url: &str) -> Option<(String, String)> {
+    let regex = Regex::new(r"(?i)^https?://store\.steampowered\.com/app/(\d+)(?:/([^/?#]*))?")
+        .ok()?;
+    let captures = regex.captures(url)?;
+    let app_id = captures.get(1)?.as_str().to_string();
+    let name = captures
+        .get(2)
+        .map(|slug| {
+            slug.as_str()
+                .split('_')
+                .filter(|part| !part.is_empty())
+                .collect::<Vec<_>>()
+                .join(" ")
+        })
+        .filter(|name| !name.is_empty())
+        .unwrap_or_else(|| format!("App {app_id}"));
+    Some((app_id, name))
+}
+
+/// `[dynamiclink href="..."]`：Steam 客户端里会渲染成商店游戏卡片，这里转成
+/// 结构化的外链卡片（appid / 游戏名从链接里还原，不额外请求商店接口）。
+fn dynamiclink_html(attrs: &str, inner: &str) -> String {
+    let Some(href) = bbcode_attr(attrs, "href") else {
+        return inner.to_string();
+    };
+    let url = safe_url(&href);
+    if url == "#" {
+        return inner.to_string();
+    }
+    let inner_text = inner.trim();
+    let (title, meta) = match steam_store_app(&url) {
+        Some((app_id, name)) => (
+            if inner_text.is_empty() {
+                name
+            } else {
+                decode_basic_entities(
+                    &Regex::new(r"(?is)<[^>]*>")
+                        .expect("valid tag strip regex")
+                        .replace_all(inner_text, "")
+                        .trim()
+                        .to_string(),
+                )
+            },
+            format!("Steam · app/{app_id}"),
+        ),
+        None => (
+            if inner_text.is_empty() {
+                url.clone()
+            } else {
+                inner_text.to_string()
+            },
+            "Steam".to_string(),
+        ),
+    };
+    format!(
+        "<a class=\"bbcode-dynamiclink\" href=\"{}\" target=\"_blank\" rel=\"noopener noreferrer\"><span class=\"bbcode-dynamiclink-meta\">{}</span><span class=\"bbcode-dynamiclink-title\">{}</span></a>",
+        escape_html(&url),
+        escape_html(&meta),
+        escape_html(&title)
+    )
+}
+
 /// Convert the Steam BBCode used by news posts to a small, deliberately safe HTML subset.
 pub(crate) fn bbcode_to_html(input: &str) -> String {
     if input.is_empty() {
@@ -222,25 +311,61 @@ pub(crate) fn bbcode_to_html(input: &str) -> String {
         "https://clan.cloudflare.steamstatic.com/images/",
     ));
 
-    let img_pair = Regex::new(r"(?is)\[img\](.*?)\[/img\]").expect("valid image regex");
+    // 图片有两种写法：`[img]url[/img]` 和 Steam 实际下发的
+    // `[img src="url"][/img]`（属性里可能带换行 / 多余空格）。
+    let img_pair = Regex::new(r"(?is)\[img\b([^\]]*)\](.*?)\[/img\]")
+        .expect("valid paired image regex");
     text = img_pair
         .replace_all(&text, |caps: &regex::Captures<'_>| {
-            format!(
-                "<img src=\"{}\" alt=\"\" loading=\"lazy\">",
-                attr_url(caps.get(1).map_or("", |m| m.as_str()))
-            )
+            let attrs = caps.get(1).map_or("", |m| m.as_str());
+            let inner = caps.get(2).map_or("", |m| m.as_str()).trim();
+            let url = bbcode_attr(attrs, "src")
+                .filter(|value| !value.is_empty())
+                .unwrap_or_else(|| decode_basic_entities(inner));
+            if url.is_empty() {
+                String::new()
+            } else {
+                format!(
+                    "<img src=\"{}\" alt=\"\" loading=\"lazy\">",
+                    attr_url(&url)
+                )
+            }
         })
         .into_owned();
-    let img_self = Regex::new(r"(?is)\[img\s+src=(&quot;|')?([^&quot;'\]]+?)(&quot;|')?\s*/?\]")
-        .expect("valid self-closing image regex");
+    let img_self = Regex::new(r"(?is)\[img\b([^\]]*)\]").expect("valid self-closing image regex");
     text = img_self
         .replace_all(&text, |caps: &regex::Captures<'_>| {
-            format!(
-                "<img src=\"{}\" alt=\"\" loading=\"lazy\">",
-                attr_url(caps.get(2).map_or("", |m| m.as_str()))
+            let attrs = caps.get(1).map_or("", |m| m.as_str());
+            match bbcode_attr(attrs, "src").filter(|value| !value.is_empty()) {
+                Some(url) => format!(
+                    "<img src=\"{}\" alt=\"\" loading=\"lazy\">",
+                    attr_url(&url)
+                ),
+                None => String::new(),
+            }
+        })
+        .into_owned();
+
+    // 动态链接卡片（Steam 新闻里的游戏 / 商店卡片）。
+    let dynamiclink = Regex::new(r"(?is)\[dynamiclink\b([^\]]*)\](.*?)\[/dynamiclink\]")
+        .expect("valid dynamiclink regex");
+    text = dynamiclink
+        .replace_all(&text, |caps: &regex::Captures<'_>| {
+            dynamiclink_html(
+                caps.get(1).map_or("", |m| m.as_str()),
+                caps.get(2).map_or("", |m| m.as_str()),
             )
         })
         .into_owned();
+    for orphan in [
+        r"(?is)\[/?dynamiclink\b[^\]]*\]",
+        r"(?is)\[/?img\b[^\]]*\]",
+    ] {
+        text = Regex::new(orphan)
+            .expect("valid orphan bbcode regex")
+            .replace_all(&text, "")
+            .into_owned();
+    }
 
     let url_with_label =
         Regex::new(r"(?is)\[url=([^\]]+)\](.*?)\[/url\]").expect("valid url regex");
@@ -411,6 +536,24 @@ mod tests {
         assert!(html.contains("target=\"_blank\""));
         assert!(html.contains("<img"));
         assert!(html.contains("<br>"));
+    }
+
+    #[test]
+    fn converts_steam_attributed_images_and_dynamiclinks() {
+        let html = bbcode_to_html(
+            "[p][img src=\"{STEAM_CLAN_IMAGE}/4460946/a.jpg\"][/img][/p]\n\
+             [p][dynamiclink href=\"https://store.steampowered.com/app/108600/Project_Zomboid/\"][/dynamiclink][/p]",
+        );
+        assert!(html.contains(
+            "<img src=\"https://clan.cloudflare.steamstatic.com/images//4460946/a.jpg\" alt=\"\" loading=\"lazy\">"
+        ));
+        assert!(html.contains("class=\"bbcode-dynamiclink\""));
+        assert!(html.contains("href=\"https://store.steampowered.com/app/108600/Project_Zomboid/\""));
+        assert!(html.contains("Project Zomboid"));
+        assert!(!html.contains("[img"));
+        assert!(!html.contains("[/img]"));
+        assert!(!html.contains("[dynamiclink"));
+        assert!(!html.contains("[/dynamiclink]"));
     }
 
     #[test]

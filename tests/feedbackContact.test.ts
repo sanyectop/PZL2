@@ -23,7 +23,7 @@ test("反馈的联系方式是选填项，上传时拼到描述末尾", () => {
   // 前端：空串按「没填」传 null，不拼进描述。
   assert.match(appSource, /contact: feedbackContact\.trim\(\) \|\| null,/);
   assert.match(appSource, /aria-label="联系方式"/);
-  assert.match(appSource, /联系方式（选填，会附在描述末尾，方便回访）/);
+  assert.match(appSource, /联系方式（选填）/);
   // 提交成功后清空联系方式，避免下次误带。
   assert.match(appSource, /setFeedbackDescription\(""\);\s*setFeedbackContact\(""\);/);
 });

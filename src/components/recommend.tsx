@@ -26,26 +26,6 @@ function kindMeta(kind: string) {
   return KIND_META[kind] ?? KIND_META.web;
 }
 
-/** UP 推荐的广告底线：不写进应用本体、不干扰使用、不做弹窗/牛皮癣。 */
-const UP_PRINCIPLES = [
-  {
-    title: "广告不写进应用本体",
-    description: "广告只出现在 UP 推荐页，不写进启动器主界面，也不注入游戏。",
-  },
-  {
-    title: "不干扰正常使用",
-    description: "不遮挡、不拦截、不改启动流程，关掉页面就没有广告。",
-  },
-  {
-    title: "拒绝弹窗与牛皮癣",
-    description: "永远不做弹窗、开屏、悬浮窗或倒计时关闭式广告。",
-  },
-  {
-    title: "推广明确标注",
-    description: "广告始终标「广告」，与手动整理的内容分开。",
-  },
-] as const;
-
 export function UpRecommendPage({
   onToast,
 }: {
@@ -105,7 +85,7 @@ export function UpRecommendPage({
               {feed?.title || "UP 推荐"}
             </Text>
             <Text color="gray.500" fontSize="xs" mt="1">
-              {feed?.subtitle || "工具、视频与创作者内容推荐；广告位用于支持启动器维护。"}
+              {feed?.subtitle || "UP 主整理的视频、工具和模组内容。"}
             </Text>
             {feed?.updatedAt ? (
               <Text color="gray.400" fontSize="xs" mt="1">
@@ -148,7 +128,7 @@ export function UpRecommendPage({
                   <HStack align="baseline" gap="2" justify="space-between" mb="2">
                     <Text className="pz-up-section-title">推广位</Text>
                     <Text color="gray.400" fontSize="xs">
-                      广告 / 推广 · 点击跳转外部
+                      推广 · 点击打开外部链接
                     </Text>
                   </HStack>
                   <Box className="pz-up-ad-grid">
@@ -175,42 +155,23 @@ export function UpRecommendPage({
 
               {error ? (
                 <Text color="orange.700" fontSize="xs" mt="3">
-                  刷新失败，当前显示的是上次加载的缓存：{error}
+                  刷新失败，显示的是上次缓存：{error}
                 </Text>
               ) : null}
               <Text className="pz-up-recommend-footnote">
-                内容由站点维护者手动更新；推荐每 5 秒自动切换一项，悬停或点箭头可手动浏览。
-                点击链接将在系统浏览器中打开。广告位与推荐不代表 Project Zomboid 官方立场。
+                每 5 秒自动切换，悬停或点箭头手动切换。
+                链接在系统浏览器中打开。
               </Text>
 
               <Box className="pz-up-principles">
-                <HStack align="center" gap="2">
-                  <Text className="pz-up-section-title">推荐底线</Text>
-                  <Badge colorPalette="green" size="sm" variant="subtle">
-                    承诺
-                  </Badge>
-                </HStack>
+                <Text className="pz-up-section-title">广告说明</Text>
                 <Text className="pz-up-principles-sub">
-                  UP 推荐里的广告位遵守以下承诺：
-                </Text>
-                <Stack gap="2" mt="3">
-                  {UP_PRINCIPLES.map((principle) => (
-                    <HStack align="start" gap="2" key={principle.title}>
-                      <Box className="pz-up-principle-mark">✓</Box>
-                      <Box minW="0">
-                        <Text className="pz-up-principle-title">{principle.title}</Text>
-                        <Text className="pz-up-principle-desc">{principle.description}</Text>
-                      </Box>
-                    </HStack>
-                  ))}
-                </Stack>
-                <Text className="pz-up-principle-promise">
-                  不点广告也完全不影响使用；关掉 UP 推荐页就没有任何广告。
+                  广告只出现在这一页并标注「广告」，没有弹窗、开屏或悬浮窗；关掉这一页就没有广告。
                 </Text>
               </Box>
             </>
           ) : (
-            <EmptyState text="暂无推荐内容。" />
+            <EmptyState text="暂无推荐。" />
           )}
         </SkeletonGate>
       </Box>

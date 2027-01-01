@@ -61,7 +61,7 @@ test("the task center badge counts running version operations", () => {
     appSource,
     /useLayoutEffect\(\(\) => \{\s*\n\s*const previous = prevTaskRunningRef\.current;/,
   );
-  assert.match(appSource, /暂无任务。下载光影、保存\/还原版本、清理内存等后台操作会出现在这里。/);
+  assert.match(appSource, /暂无任务。/);
 });
 
 test("new tasks fly from the pointer to the task center with a parabolic arc", () => {

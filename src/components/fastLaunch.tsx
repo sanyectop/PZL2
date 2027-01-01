@@ -42,7 +42,7 @@ export function FastLaunchCacheStatusLine({ enabled }: { enabled: boolean }) {
   if (!status.exists) {
     return (
       <Text color="gray.500" fontSize="xs" mt="1">
-        还没有加速记录：开启本开关后，到「模组管理 › JAR」点一次「刷新 JAR 列表」即可生成。
+        还没有加速记录。到「模组管理 › JAR」点一次「刷新 JAR 列表」即可生成。
       </Text>
     );
   }
@@ -50,8 +50,8 @@ export function FastLaunchCacheStatusLine({ enabled }: { enabled: boolean }) {
     <Text color={status.matches ? "gray.500" : "orange.700"} fontSize="xs" mt="1">
       上次加速生成于 {new Date(status.generatedAt * 1000).toLocaleString()} · 记录了 {status.modCount} 个模组
       {status.matches
-        ? " · 与当前启用的模组一致，启动时会直接使用"
-        : " · 模组列表已变化，建议到「模组管理 › JAR」点一次「刷新 JAR 列表」更新"}
+        ? " · 和当前启用的模组一致"
+        : " · 模组有变化，到「模组管理 › JAR」刷新列表"}
     </Text>
   );
 }
@@ -93,10 +93,10 @@ export function FastLaunchWarningDialog({
             <Button aria-label="关闭极速启动警告" onClick={onCancel} size="sm" variant="ghost">×</Button>
           </HStack>
           <Text color="gray.600" fontSize="sm" mt="3">
-            极速启动会修改游戏的启动方式，只对通过本启动器「启动游戏」拉起的游戏生效。
+            会修改游戏的启动方式，只对从启动器拉起的游戏生效。
           </Text>
           <Text color="gray.600" fontSize="sm" mt="2">
-            建议只在单机或自建服务器环境使用。开启时会自动备份启动配置；任何一步出错都会自动退回游戏原本的加载方式，不影响正常游玩。
+            建议只在单机或自建服务器使用。开启时自动备份启动配置，出错自动退回原版加载。
           </Text>
           <HStack justify="flex-end" gap="2" mt="4" wrap="wrap">
             <Button onClick={onCancel} size="sm" variant="ghost">取消</Button>

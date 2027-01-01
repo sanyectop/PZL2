@@ -51,7 +51,7 @@ export function ModVersionTimeline({
   if (versions.length === 0) {
     return (
       <Text color="gray.500" fontSize="sm" mt="2">
-        还没保存过版本。先保存一次当前模组吧。
+        还没有版本记录。
       </Text>
     );
   }
@@ -106,7 +106,7 @@ export function ModVersionTimeline({
                     disabled={busy}
                     onClick={() => onConvert(record)}
                     size="xs"
-                    title="和最近的完整备份重新比对、重写增量包；之后可删除它之前的旧版本"
+                    title="和最近的完整备份重新比对并重写增量包，之后可删除之前的旧版本"
                     variant="ghost"
                   >
                     转换为独立版本
@@ -127,7 +127,7 @@ export function ModVersionTimeline({
                     colorPalette="red"
                     disabled
                     size="xs"
-                    title="第一个完整备份还被后面的版本依赖，不能删除；先删掉它后面的版本。"
+                    title="后面的版本还依赖它，先删掉后面的版本。"
                     variant="ghost"
                   >
                     删除
@@ -138,7 +138,7 @@ export function ModVersionTimeline({
                   disabled={busy}
                   onClick={() => onDeleteThrough(record)}
                   size="xs"
-                  title="删除这个版本和它之前的所有版本；之后的版本会重建成新的独立基准"
+                  title="删除这个版本和它之前的版本；后面的会重建成新的基准"
                   variant="ghost"
                 >
                   删除及更早
@@ -197,8 +197,8 @@ export function VersionStoreDriveDialog({
             <Button aria-label="关闭换盘提示" onClick={onClose} size="sm" variant="ghost">×</Button>
           </HStack>
           <Text color="gray.600" fontSize="sm" mt="3">
-            版本备份会占用大量空间，放在 C 盘（系统盘）可能拖慢系统，也可能把系统盘装满。
-            建议把「备份保存位置」换到其它盘。
+            版本备份占空间较大，放 C 盘可能拖慢系统或占满系统盘。
+            建议换到其它盘。
           </Text>
           <Text color="gray.500" fontSize="xs" mt="2" overflowWrap="anywhere">
             当前位置：{storePath}
@@ -260,7 +260,7 @@ export function PzOptRestoreWarningDialog({
             <Button aria-label="关闭重装警告" onClick={onClose} size="sm" variant="ghost">×</Button>
           </HStack>
           <Text color="gray.600" fontSize="sm" mt="3">
-            版本已还原完成，游戏文件不受影响；但 PZ Optimization 没能自动装回去，游戏内的模组功能可能失效。
+            版本已还原，但 PZ Optimization 没装回去，相关功能可能失效。
           </Text>
           <Text color="red.600" fontSize="xs" mt="2" overflowWrap="anywhere">
             原因：{error}
@@ -444,7 +444,7 @@ export function VersionRenameDialog({
             </Button>
           </HStack>
           <Text color="gray.600" fontSize="sm" mt="3">
-            只改这条版本的显示名，版本内容和还原范围不变。名称也会显示在启动页的启动按钮下方。
+            只改显示名，版本内容不变。
           </Text>
           <Input
             aria-label="版本名称"
@@ -540,8 +540,8 @@ export function ModPackNameDialog({
           </HStack>
           <Text color="gray.600" fontSize="sm" mt="3">
             {saving
-              ? "会把当前所有模组各存一个版本（第一次是完整备份，占用空间较大），并记成一条整合包；以后可以一键整套还原。"
-              : "只改这条整合包的显示名，里面的模组版本和还原范围不变。"}
+              ? "会把当前所有模组各存一个版本（第一次是完整备份，占空间较多），记成一条整合包。"
+              : "只改显示名，里面的模组版本不变。"}
           </Text>
           <Input
             aria-label="整合包名称"
